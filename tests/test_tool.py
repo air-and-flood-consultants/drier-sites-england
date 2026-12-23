@@ -1,0 +1,136 @@
+import csv
+
+import numpy as np
+import pytest
+
+from drier_sites import cli, tables, tool
+
+
+def test_levels():
+    assert tool.level([0.5, 0.05, 0.05, 0.0], [0.0, 0.5, 0.04, 0.0]).tolist() == [2, 1, 0, 0]
+    assert tool.level([0.05], [0.0], limit=0.0).tolist() == [2]
+    assert tool.level([0.1], [0.0]).tolist() == [0]  # exactly the allowed share is allowed
+
+
+def test_table_is_sound():
+    d = tables.sites()
+    s = d[["zone3", "zone2", "surface_high", "surface_medium", "surface_low", "high", "medium"]]
+    assert s.notna().all().all() and (s >= 0).all().all() and (s <= 1).all().all()
+    # one scale for all sources: never less than either source alone, never more than both together
+    hi = d.surface_high + d.surface_medium
+    assert (d.high >= np.maximum(d.zone3, hi) - 0.003).all() and (d.high <= d.zone3 + hi + 0.003).all()
+    assert (d.high + d.medium <= 1.003).all()
+    assert not d.duplicated(["e", "n", "address"]).any()
+    assert d.lat.between(49.8, 55.9).all() and d.lon.between(-6.5, 1.9).all()
+
+
+@pytest.mark.parametrize("own,allowed", [("high", {"low", "medium"}), ("medium", {"low"})])
+def test_every_candidate_fits_and_every_other_site_has_a_reason(own, allowed):
+    r = tool.search("CB1 2AB", 8, homes=12, own_risk=own, most=10**6)
+    assert r["candidates_found"] == len(r["candidates"]) > 0
+    assert r["candidates_found"] + r["same_level_found"] + len(r["ruled_out"]) == r["register_sites_in_the_area"]
+    assert {c["mapped_flood_risk"] for c in r["same_level_compare_by_hand"]} == {own}
+    share = [sum(c["share_of_site"][k] for k in ("flood_zone_3",)) for c in r["same_level_compare_by_hand"]]
+    assert own == "medium" or share[0] <= share[-1]
+    for c in r["candidates"]:
+        assert c["mapped_flood_risk"] in allowed and (c["homes"] in (None, 0) or c["homes"] >= 12) and c["km_away"] <= 8
+    assert all(x["reasons"] for x in r["ruled_out"])
+    keys = [("low", "medium", "high").index(c["mapped_flood_risk"]) for c in r["candidates"]]
+    assert keys == sorted(keys)
+
+
+def test_a_stricter_search_never_finds_more():
+    n = [tool.search("CB1 2AB", 5, homes=h)["candidates_found"] for h in (1, 10, 50, 500)]
+    assert n == sorted(n, reverse=True)
+    n = [tool.search("CB1 2AB", 5, homes=5, limit=x)["candidates_found"] for x in (0.5, 0.25, 0.1, 0)]
+    assert n == sorted(n, reverse=True)
+
+
+def test_council_and_place_together():
+    both = tool.search("CB1 2AB", 8, ["Cambridge City"], most=10**6)
+    assert {c["council"] for c in both["candidates"]} == {"Cambridge City Council"}
+
+
+def test_smaller_sites():
+    r = tool.search(councils=["Stockport"], homes=100)
+    t = r["smaller_sites_at_lower_risk"]
+    assert t["sites"] > 0 and all(0 < e["homes"] < 100 and e["mapped_flood_risk"] != "high" for e in t["examples"])
+
+
+def test_council_ranking():
+    r = tool.council("Bexley")
+    assert sum(v["sites"] for v in r["by_risk"].values()) == r["register_sites"] == len(r["sites"])
+    k = [("low", "medium", "high").index(s["mapped_flood_risk"]) for s in r["sites"]]
+    assert k == sorted(k)
+
+
+@pytest.mark.parametrize("bad", ["ZZ99 9ZZ", "56.5, -3.2", "Atlantis"])
+def test_unknown_place(bad):
+    with pytest.raises(tool.NotFound):
+        tool.search(bad)
+
+
+def test_wrong_questions():
+    with pytest.raises(ValueError):
+        tool.search("CB1 2AB", own_risk="low")
+    with pytest.raises(ValueError):
+        tool.search()
+    with pytest.raises(tool.NotFound):
+        tool.council("Nowhere")
+    with pytest.raises(tool.NotFound, match="several"):
+        tool.council("Cheshire")
+
+
+def test_never_called_available():
+    note = tool.search("CB1 2AB")["note"]
+    assert "not sites found to be reasonably available" in note
+
+
+def test_csv_holds_every_site_and_no_formula(tmp_path):
+    f = tmp_path / "x.csv"
+    assert cli.main(["search", "CB1 2AB", "--km", "4", "--homes", "10", "--csv", str(f)]) == 0
+    rows = list(csv.DictReader(f.open(encoding="utf-8-sig")))
+    r = tool.search("CB1 2AB", 4, homes=10)
+    assert len(rows) == r["register_sites_in_the_area"] and {x["result"] for x in rows} == {"candidate", "same level: compare", "ruled out"}
+    assert all("not found to be reasonably available" in x["note"] and "2026" in x["note"] for x in rows)
+    cli._write(tmp_path / "y.csv", [{"address": "=HYPERLINK(1)", "lon": -1.5}])
+    line = (tmp_path / "y.csv").read_text(encoding="utf-8-sig").splitlines()[1]
+    assert line == "'=HYPERLINK(1),-1.5"
+    assert cli.main(["council", "Bexley", "--csv", str(f)]) == 0 and "'" not in {v for x in csv.DictReader(f.open(encoding="utf-8-sig")) for v in x.values()}
+    assert cli.main(["search", "51.48, -3.18", "--csv", str(f)]) == 0
+    rows = list(csv.DictReader(f.open(encoding="utf-8-sig")))
+    assert len(rows) == 1 and rows[0]["result"].startswith("no register sites") and "most possible sites" in rows[0]["note"]
+
+
+def test_postcode_district_is_refused():
+    for t in ("PE13", "cb21", "M1"):
+        with pytest.raises(tool.NotFound, match="whole postcode"):
+            tool.locate(t)
+    assert tool.locate("PE133AB") == tool.locate("PE13 3AB") != tool.locate("PE1 3AB")
+
+
+def test_assistant_gets_the_reason():
+    pytest.importorskip("mcp")
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from drier_sites import mcp_server
+    with pytest.raises(ToolError, match="No council called"):
+        mcp_server.rank_council_register("Atlantis")
+
+
+@pytest.mark.parametrize("place,km", [("51.48, -3.18", 5), ("55.0, -2.0", 0.1)])
+def test_no_sites_at_all(place, km, capsys):
+    r = tool.search(place, km)
+    assert r["register_sites_in_the_area"] == r["candidates_found"] == 0 and r["candidates"] == []
+    assert "does not show that there is no drier site" in r["note"]
+    assert cli.main(["search", place, "--km", str(km)]) == 0 and "0 register sites" in capsys.readouterr().out
+
+
+def test_unknown_homes_are_counted():
+    r = tool.search(councils=["Westminster"], homes=500, most=10**6)
+    assert r["of_which_without_a_number_of_homes"] == sum(not c["homes"] for c in r["candidates"]) > 0
+
+
+def test_centre_is_told():
+    assert tool.search("CB1 2AB", 2)["area_of_search"]["centre"]["exact"] is False
+    assert tool.search("52.2, 0.13", 2)["area_of_search"]["centre"] == {"lat": 52.2, "lon": 0.13, "exact": True}

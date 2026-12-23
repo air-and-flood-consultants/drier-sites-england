@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this tool, please cite it."
+title: "drier-sites-england: brownfield register sites at lower mapped flood risk, a first list for a flood sequential test"
+authors:
+  - name: "Air & Flood Consultants"
+version: 0.1.0
+date-released: 2026-12-23
+license: Apache-2.0
+repository-code: "https://github.com/air-and-flood-consultants/drier-sites-england"

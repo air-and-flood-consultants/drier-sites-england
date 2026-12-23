@@ -1,0 +1,96 @@
+"""Command line: drier-sites search | council"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+
+from . import __version__
+from .tool import MEANING, NotFound, council, row_note, search
+
+
+def _flat(s, decision="", reasons=""):
+    share = s.get("share_of_site", {})
+    return {**{k: v for k, v in s.items() if k != "share_of_site"}, **share, "result": decision, "reasons": reasons}
+
+
+def _write(path, rows, note=None):
+    rows = [{**r, "note": note} for r in rows or [{"result": "no register sites in the area of search"}]] if note else rows
+    keys = list(dict.fromkeys(k for r in rows for k in r))
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, keys)
+        w.writeheader()
+        # a cell that starts like a formula would run in a spreadsheet, and register text is written by others
+        w.writerows({k: ("'" + v if isinstance(v, str) and v and v[0] in "=+-@" else v) for k, v in r.items()} for r in rows)
+    print(f"{sum('address' in r for r in rows)} sites written to {path}")
+
+
+def _line(s):
+    p = s["share_of_site"]
+    away = f"{s['km_away']:>5} km  " if "km_away" in s else ""
+    risk = ", ".join(f"{n} {p[k]:.0%}" for k, n in (("flood_zone_3", "zone 3"), ("flood_zone_2", "zone 2"), ("surface_water_high", "surface high"), ("surface_water_medium", "medium"), ("surface_water_low", "low")) if p[k] >= 0.005)
+    homes = f"{s['homes']} homes" if s["homes"] else "homes not given"
+    perm = "no permission recorded" if s["permission"] == "not recorded" else f"permission {s['permission_date'] or 'date not given'}" + (" (lapsed or begun?)" if s["permission"] != "yes" else "")
+    return f"{s['mapped_flood_risk']:<6} {away}{homes}, {s['hectares'] if s['hectares'] is not None else '?'} ha, {perm}. {s['address'] or 'no address'} ({s['council']}). At risk: {risk or 'none mapped'}"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="drier-sites", description="Brownfield register sites at lower mapped flood risk than yours: a first list for a flood sequential test in England.")
+    ap.add_argument("--version", action="version", version=__version__)
+    ap.add_argument("--json", action="store_true", help="print the full answer as JSON")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("search", help="register sites in your area of search at lower risk")
+    s.add_argument("place", nargs="?", help='postcode or "latitude, longitude" of the proposal; leave out to search whole councils')
+    s.add_argument("--km", type=float, default=5, help="distance around the place (5)")
+    s.add_argument("--council", action="append", help="only this council's register; can be given more than once")
+    s.add_argument("--homes", type=int, default=1, help="homes the site must be able to hold (1)")
+    s.add_argument("--min-ha", type=float, default=0, help="smallest site, hectares")
+    s.add_argument("--own-risk", choices=("high", "medium"), default="high", help=f"mapped risk of the proposal. high: {MEANING['high']}. medium: {MEANING['medium']}")
+    s.add_argument("--limit", type=float, default=0.1, help="share of a site that may be at risk before it counts (0.1)")
+    s.add_argument("--most", type=int, default=50, help="how many candidates to list (50)")
+    s.add_argument("--csv", help="write every site looked at, with the result and the reasons, to this file")
+    c = sub.add_parser("council", help="a council's register ranked by mapped flood risk")
+    c.add_argument("name")
+    c.add_argument("--limit", type=float, default=0.1)
+    c.add_argument("--csv", help="write the ranked register to this file")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "search":
+            r = search(a.place, a.km, a.council, a.homes, a.own_risk, a.min_ha, a.limit, 10**6 if a.csv else a.most)
+        else:
+            r = council(a.name, a.limit)
+    except (NotFound, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    if a.csv:
+        if a.cmd == "search":
+            _write(a.csv, [_flat(x, "candidate") for x in r["candidates"]] + [_flat(x, "same level: compare") for x in r["same_level_compare_by_hand"]] + [_flat({k: v for k, v in x.items() if k != "reasons"}, "ruled out", "; ".join(x["reasons"])) for x in r["ruled_out"]], row_note(a.limit))
+        else:
+            _write(a.csv, [_flat(x) for x in r["sites"]], row_note(a.limit))
+    if a.json:
+        print(json.dumps(r, indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "search":
+        if a.place and not r["area_of_search"]["centre"]["exact"]:
+            print("The postcode is read as the middle of its sector. For an exact start give a latitude and longitude.")
+        k, n = r["of_which_without_a_number_of_homes"], r["candidates_found"]
+        print(f"{r['register_sites_in_the_area']} register sites in the area of search. {n} at lower mapped flood risk than yours" + (f": {n - k} with room for {a.homes} homes or more, and {k} that do not say how many homes" if a.homes > 1 else "") + ".")
+        for x in r["candidates"][: a.most]:
+            print(" ", _line(x))
+        if r["same_level_found"]:
+            print(f"{r['same_level_found']} more are at {a.own_risk} risk like yours. If no site at lower risk is available, the guidance says to look for the lowest risk among those too. Compare them by hand: --csv lists them.")
+        t = r["smaller_sites_at_lower_risk"]
+        if t["sites"]:
+            print(f"{t['sites']} smaller sites at lower risk have {t['homes_together']} homes together on the register. The guidance allows a series of smaller sites.")
+    else:
+        print(f"{r['council']}: {r['register_sites']} sites on the register.")
+        for k, v in r["by_risk"].items():
+            print(f"  {k:<6} {v['sites']} sites, {v['homes']:,} homes, {v['sites_without_recorded_permission']} without a recorded permission. {MEANING[k]}")
+    print(r["note"])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

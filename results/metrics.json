@@ -1,0 +1,93 @@
+{
+ "register": {
+  "sites": 27300,
+  "councils": 304,
+  "high_share": 0.289,
+  "medium_share": 0.137,
+  "low_share": 0.574,
+  "low_without_permission": 5794,
+  "low_with_old_permission": 7908,
+  "zone3_share": 0.152,
+  "surface_share": 0.175
+ },
+ "permission": {
+  "train_sites": 8073,
+  "test_sites": 908,
+  "test_councils": 136,
+  "train_share": 0.21,
+  "test_share": 0.303,
+  "kind": "trees",
+  "brier": {
+   "national": 0.2197,
+   "council": 0.224,
+   "model": 0.2271
+  },
+  "model_vs_council": {
+   "better_by": -0.014,
+   "range": [
+    -0.218,
+    0.119
+   ]
+  },
+  "model_vs_national": {
+   "better_by": -0.034,
+   "range": [
+    -0.387,
+    0.163
+   ]
+  },
+  "council_vs_national": {
+   "better_by": -0.019,
+   "range": [
+    -0.142,
+    0.061
+   ]
+  },
+  "share_in_top_quarter": 0.269,
+  "expected_in_test": 0.304,
+  "by_owner": {
+   "private": {
+    "sites": 8132,
+    "got": 0.274
+   },
+   "public": {
+    "sites": 2411,
+    "got": 0.136
+   },
+   "mixed": {
+    "sites": 659,
+    "got": 0.114
+   },
+   "not known": {
+    "sites": 1634,
+    "got": 0.132
+   }
+  }
+ },
+ "other_splits_added_later": {
+  "listed in 2021": {
+   "sites": 552,
+   "national": 0.21,
+   "council": 0.213,
+   "model": 0.219
+  },
+  "listed in 2022": {
+   "sites": 356,
+   "national": 0.233,
+   "council": 0.236,
+   "model": 0.221
+  },
+  "listed in 2023": {
+   "sites": 319,
+   "national": 0.175,
+   "council": 0.168,
+   "model": 0.153
+  },
+  "a fifth at random, five times": {
+   "sites": 12025,
+   "national": 0.178,
+   "council": 0.16,
+   "model": 0.151
+  }
+ }
+}

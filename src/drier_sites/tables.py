@@ -1,4 +1,4 @@
-"""The two small tables in data/: the register sites with their flood shares, and the postcode sectors."""
+"""The small tables in data/: the register sites with their flood shares, their ways out, and the postcode sectors."""
 
 from __future__ import annotations
 
@@ -16,8 +16,9 @@ def _data() -> Path:
 
 @lru_cache(maxsize=1)
 def sites() -> pd.DataFrame:
-    """Every live entry on a brownfield land register, with the share of the site in each flood class."""
-    return pd.read_csv(_data() / "sites.csv.gz", dtype={"reference": str}, keep_default_na=True)
+    """Every live entry on a brownfield land register, with the share of the site in each flood class and the walking way out."""
+    d = pd.read_csv(_data() / "sites.csv.gz", dtype={"reference": str}, keep_default_na=True)
+    return d.merge(pd.read_csv(_data() / "ways_out.csv.gz", dtype={"meets_road": str}), on="entity", how="left", validate="1:1")
 
 
 @lru_cache(maxsize=1)

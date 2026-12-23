@@ -1,0 +1,294 @@
+"""Is there a mapped dry walking route out of each site? Writes data/ways_out.csv.gz.
+
+    python scripts/ways_out.py --raw <folder> [--cut TQ TL ...]
+
+Every road is cut into steps of about 10 m and each step takes the class of the flood map under it. The large connected pieces of dry road are "out".
+For each site the program finds the way out with the fewest metres of flooded road, and says how many there are and where they begin.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import zipfile
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import shapely
+from pyproj import Transformer
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components, dijkstra
+from scipy.spatial import cKDTree
+from shapely.geometry import shape
+
+from fetch_ways_out import squares
+
+ROOT = Path(__file__).resolve().parents[1]
+SIDE, PIXEL, STEP = 20_000, 10, 10
+OUT_KM = 10  # connected dry road, in total, that counts as out
+CROSSING = {"tidalRiver": 100}  # metres either side of a river crossing that are "not known"; 30 for all others
+NOT_ENGLAND = ("NA", "NB", "NC", "ND", "NF", "NG", "NH", "NJ", "NK", "NL", "NM", "NN", "NO", "NR", "NS", "NW", "SH", "SM", "SN", "SR")
+NEAR_ROAD = 100  # a site further than this from every road gets no answer
+DRY, UNKNOWN, WET, NO_MAP = 0, 1, 2, 9
+COST = np.array([1e-6, 1e-3, 1.0])  # a metre of each: flooded road counts first, then river crossings, then distance
+FIELDS = ("x", "y", "zone", "surface", "crossing", "link")
+
+
+def flood_classes(x, y, folder: Path):
+    """Class of the flood maps under each point: zones 0, 1 (zone 3), 2 (zone 2); surface water 0, 1, 2, 3; NO_MAP where there is no square."""
+    zone, surface = np.full(len(x), NO_MAP, np.uint8), np.full(len(x), NO_MAP, np.uint8)
+    square = (x // SIDE).astype(int) * 1000 + (y // SIDE).astype(int)
+    order = np.argsort(square, kind="stable")
+    keys, first = np.unique(square[order], return_index=True)
+    for k, i in zip(keys, np.split(order, first[1:])):
+        f = folder / f"{k // 1000 * SIDE}_{k % 1000 * SIDE}.npz"
+        if not f.exists():
+            continue
+        z = np.load(f)
+        col, row = (x[i] % SIDE // PIXEL).astype(int), SIDE // PIXEL - 1 - (y[i] % SIDE // PIXEL).astype(int)
+        for out, name in ((zone, "zones"), (surface, "surface")):
+            out[i] = np.where(z[name + "_cover"][row, col] >= 128, z[name][row, col], 0)
+    return zone, surface
+
+
+def abroad(raw: Path):
+    """Wales and Scotland. The flood maps stop at the border, so a road there must not read as dry."""
+    x = json.loads((raw / "countries.json").read_text())["features"]
+    return shapely.union_all([shape(f["geometry"]) for f in x if f["properties"]["CTRY23NM"] in ("Wales", "Scotland")])
+
+
+def tiles(raw: Path) -> list[str]:
+    """Letters of the 100 km squares of OS Open Roads that reach England."""
+    return [k for k in sorted(Path(n).stem[:2] for n in zipfile.ZipFile(raw / "open_roads.zip").namelist() if n.endswith("RoadLink.shp")) if k[0] in "NOST" and k not in NOT_ENGLAND]
+
+
+def cut_roads(raw: Path, tile: str) -> dict:
+    """The roads on foot in one 100 km square, as steps, without the flood classes. Kept in a file of its own, because this is the slow part."""
+    f = raw / "road_steps" / f"{tile}.npz"
+    if f.exists():
+        z = np.load(f)
+        return {k: z[k] for k in z.files}
+    want, far = set(squares()), abroad(raw)
+    shapely.prepare(far)
+    d = gpd.read_file(f"/vsizip/{raw / 'open_roads.zip'}/data/{tile}_RoadLink.shp", columns=["identifier", "class", "roadNumber", "name1", "formOfWay", "startNode", "endNode", "structure"])
+    d = d[(d["class"] != "Motorway") & (d["formOfWay"] != "Guided Busway")]
+    mid = shapely.line_interpolate_point(d.geometry.values, 0.5, normalized=True)
+    mx, my = shapely.get_x(mid), shapely.get_y(mid)
+    d = d[np.array([(int(a // SIDE * SIDE), int(b // SIDE * SIDE)) in want for a, b in zip(mx, my)], bool) & ~shapely.contains_xy(far, mx, my)]
+    g = shapely.force_2d(d.geometry.values)
+    length = shapely.length(g)
+    n = np.maximum(np.round(length / STEP).astype(int), 1)
+    link = np.repeat(np.arange(len(d)), n)
+    k = np.arange(len(link)) - np.repeat(np.cumsum(n) - n, n)
+    p = shapely.line_interpolate_point(g[link], (k + 0.5) / n[link], normalized=True)
+    x, y = shapely.get_x(p), shapely.get_y(p)
+    crossing = (d["structure"] == "Road In Tunnel").to_numpy()[link]
+    if len(d):
+        rivers = gpd.read_file(f"/vsizip/{raw / 'open_rivers.zip'}/data/WatercourseLink.shp", columns=["form"], bbox=tuple(shapely.total_bounds(g)))
+        i, j = shapely.STRtree(rivers.geometry.values).query(g, predicate="intersects")
+        parts, whose = shapely.get_parts(shapely.intersection(g[i], rivers.geometry.values[j]), return_index=True)
+        c = shapely.centroid(parts)
+        reach = rivers.form.map(CROSSING).fillna(30).to_numpy()[j][whose]
+        for far_ in np.unique(reach):
+            near = cKDTree(np.c_[shapely.get_x(c), shapely.get_y(c)][reach == far_])
+            crossing |= np.isfinite(near.query(np.c_[x, y], distance_upper_bound=far_)[0])
+    node = [pd.util.hash_array(d[c_].to_numpy(object)) >> np.uint64(1) for c_ in ("startNode", "endNode")]
+    label = d["name1"].fillna(d["roadNumber"]).fillna("").astype(str).to_numpy()
+    r = dict(x=x.astype("f4"), y=y.astype("f4"), crossing=crossing, link=link.astype("i4"), a=node[0], b=node[1], step=(length / n).astype("f4"), label=label.astype("U40"), name=pd.util.hash_array(d.identifier.to_numpy(object)))
+    f.parent.mkdir(exist_ok=True)
+    np.savez_compressed(f, **r)
+    print(f"  {tile}: {len(d):,} links, {len(x):,} steps, {crossing.sum():,} of them at a river crossing", flush=True)
+    return r
+
+
+def read_roads(raw: Path, only=None) -> dict:
+    """All roads on foot, as steps with their flood classes. ``only``: letters of 100 km squares, for a trial."""
+    f = raw / "road_steps.npz"
+    if f.exists() and not only:
+        z = np.load(f)
+        return {k: z[k] for k in z.files}
+    steps, links, seen, base = [], [], np.empty(0, np.uint64), 0
+    for tile in only or tiles(raw):
+        r = cut_roads(raw, tile)
+        # a road on the edge of two squares is in both files: it is kept once
+        keep = ~np.isin(r["name"], seen)
+        seen = np.concatenate([seen, r["name"][keep]])
+        s = keep[r["link"]]
+        steps.append({k: r[k][s] for k in ("x", "y", "crossing")} | {"link": (np.cumsum(keep) - 1)[r["link"][s]].astype("i4") + base})
+        links.append({k: r[k][keep] for k in ("a", "b", "step", "label")})
+        base += int(keep.sum())
+    r = {k: np.concatenate([s[k] for s in steps]) for k in ("x", "y", "crossing", "link")} | {k: np.concatenate([s[k] for s in links]) for k in ("a", "b", "step", "label")}
+    r["zone"], r["surface"] = flood_classes(r["x"], r["y"], raw / "flood")
+    if not only:
+        missing = [k for k in squares() if not (raw / "flood" / f"{k[0]}_{k[1]}.npz").exists()]
+        if missing:
+            raise SystemExit(f"{len(missing)} squares of flood map are missing. Run scripts/fetch_ways_out.py --only maps.")
+        np.savez(f, **r)
+    return r
+
+
+def part(r: dict, keep) -> dict:
+    """Only some of the steps. The links keep their numbers."""
+    return r | {k: r[k][keep] for k in FIELDS}
+
+
+class Network:
+    """Roads with a class for each step (DRY, UNKNOWN, WET, NO_MAP), and from every point the best way out."""
+
+    def __init__(self, r: dict, kind, out_km: float = OUT_KM):
+        self.kind, link = kind, r["link"]
+        new_link = np.r_[True, link[1:] != link[:-1]]
+        self.first = np.flatnonzero(new_link | np.r_[True, kind[1:] != kind[:-1]])
+        self.last = np.r_[self.first[1:], len(link)] - 1
+        self.piece = np.repeat(np.arange(len(self.first)), self.last - self.first + 1)
+        self.step = r["step"][link[self.first]].astype(float)
+        self.k = kind[self.first]
+        self.length = (self.last - self.first + 1) * self.step
+        inner = np.uint64(1) << np.uint64(63)  # points between two pieces of one link; real junctions are below this
+        whole = np.r_[new_link, True]
+        a = np.where(whole[self.first], r["a"][link[self.first]], inner + self.first.astype(np.uint64))
+        b = np.where(whole[self.last + 1], r["b"][link[self.last]], inner + (self.last + 1).astype(np.uint64))
+        _, ab = np.unique(np.r_[a, b], return_inverse=True)
+        m = len(a)
+        a, b = ab[:m], ab[m:]
+        n = ab.max() + 1
+        dry = self.k == DRY
+        _, comp = connected_components(coo_matrix((np.ones(dry.sum(), np.int8), (a[dry], b[dry])), (n, n)), directed=False)
+        total = np.bincount(comp[a[dry]], self.length[dry], comp.max() + 1)
+        big = np.zeros(n, bool)
+        big[a[dry]] = big[b[dry]] = True
+        big &= total[comp] >= out_km * 1000
+        # every junction on the main dry network becomes one point, number 0
+        number = np.where(big, 0, np.cumsum(~big))
+        self.a, self.b, self.main = number[a], number[b], dry & big[a]
+        use = (self.k != NO_MAP) & (self.a != self.b)
+        e = np.flatnonzero(use)
+        lo, hi = np.minimum(self.a[e], self.b[e]).astype(np.int64), np.maximum(self.a[e], self.b[e]).astype(np.int64)
+        w = self.length[e] * COST[np.minimum(self.k[e], 2)]
+        self.n = int(number.max()) + 1
+        code = lo * self.n + hi
+        o = np.lexsort((w, code))
+        o = o[np.r_[True, code[o][1:] != code[o][:-1]]] if len(o) else o  # of two roads between the same points, the better one
+        self.code, self.edge = code[o], e[o]
+        graph = coo_matrix((w[o], (lo[o], hi[o])), (self.n, self.n)).tocsr()
+        self.cost, self.before = dijkstra(graph, directed=False, indices=0, return_predecessors=True)
+
+    def leave(self, i):
+        """Cost of the best way out from the middle of steps i, and which end of the piece it takes (0 the start, 1 the end)."""
+        p = self.piece[i]
+        rate = np.where(self.k[p] == NO_MAP, np.inf, COST[np.minimum(self.k[p], 2)]) * self.step[p]
+        left = self.cost[self.a[p]] + rate * (i - self.first[p] + 0.5)
+        right = self.cost[self.b[p]] + rate * (self.last[p] - i + 0.5)
+        return np.where(self.main[p], 0, np.minimum(left, right)), (right < left).astype(int)
+
+    def walk(self, i: int, end: int) -> tuple[np.ndarray, int]:
+        """Metres of dry, unknown and flooded road on the best way out from step i, and the step where it first meets flooded road (or a crossing), or -1."""
+        metres, meet, soft = np.zeros(3), -1, -1
+        p = self.piece[i]
+        if self.main[p]:
+            return metres, -1
+        metres[self.k[p]] += self.step[p] * ((self.last[p] - i if end else i - self.first[p]) + 0.5)
+        if self.k[p] == WET:
+            meet = i
+        elif self.k[p] == UNKNOWN:
+            soft = i
+        at = self.b[p] if end else self.a[p]
+        while at != 0:
+            at, to = int(at), int(self.before[at])
+            if to < 0:
+                return np.full(3, np.nan), -1
+            q = self.edge[np.searchsorted(self.code, min(at, to) * self.n + max(at, to))]
+            metres[self.k[q]] += self.length[q]
+            if self.k[q] != DRY:
+                s = self.first[q] if self.a[q] == at else self.last[q]
+                if self.k[q] == WET and meet < 0:
+                    meet = s
+                if self.k[q] == UNKNOWN and soft < 0:
+                    soft = s
+            at = to
+        return metres, int(meet if meet >= 0 else soft)
+
+
+def starts(r: dict, d: pd.DataFrame):
+    """The steps of road that each site can start from: all that its circle touches, otherwise the nearest within NEAR_ROAD of the circle."""
+    radius = np.sqrt(d.hectares.fillna(d.hectares.median()).clip(0.05, 60).to_numpy() * 10_000 / np.pi)
+    cell = lambda e, n: (e // 1000).astype(np.int64) * 10_000 + (n // 1000).astype(np.int64)  # noqa: E731
+    e, n = d.e.to_numpy(float), d.n.to_numpy(float)
+    wanted = np.unique(np.concatenate([cell(e + a, n + b) for a in (-1000, 0, 1000) for b in (-1000, 0, 1000)]))
+    near = np.flatnonzero(np.isin(cell(r["x"], r["y"]), wanted))
+    tree = cKDTree(np.c_[r["x"][near], r["y"][near]])
+    away, one = tree.query(np.c_[e, n])
+    touch = tree.query_ball_point(np.c_[e, n], radius + STEP)
+    out = [near[t] if len(t) else (near[[o]] if a <= rad + NEAR_ROAD else np.empty(0, int)) for t, a, o, rad in zip(touch, away, one, radius)]
+    return out, np.maximum(away - radius, 0)
+
+
+def best(net: Network, start: list) -> pd.DataFrame:
+    """For every site, from its best starting step: metres of each class on the way out, and the step where the trouble begins."""
+    rows = np.full((len(start), 4), np.nan)
+    size = np.array([len(s) for s in start])
+    if size.sum():
+        i, site = np.concatenate(start).astype(int), np.repeat(np.arange(len(start)), size)
+        cost, end = net.leave(i)
+        o = np.lexsort((cost, site))
+        o = o[np.r_[True, site[o][1:] != site[o][:-1]]]
+        for s, j, c, e in zip(site[o], i[o], cost[o], end[o]):
+            if np.isfinite(c):
+                rows[s, :3], rows[s, 3] = net.walk(j, e)
+    return pd.DataFrame(rows, columns=["dry", "unknown", "flooded", "meets"])
+
+
+def river_kinds(r: dict, zones=(1, 2)):
+    """Class of every step for flooding from rivers and the sea. ``zones``: 1 is Flood Zone 3 and 2 is Flood Zone 2."""
+    wet = np.isin(r["zone"], zones)
+    return np.where(r["zone"] == NO_MAP, NO_MAP, np.where(wet, np.where(r["crossing"], UNKNOWN, WET), DRY)).astype(np.uint8)
+
+
+def surface_kinds(r: dict, classes=(1, 2)):
+    wet = np.isin(r["surface"], classes)
+    return np.where(r["surface"] == NO_MAP, NO_MAP, np.where(wet, np.where(r["crossing"], UNKNOWN, WET), DRY)).astype(np.uint8)
+
+
+def answer(z3: pd.DataFrame, z23: pd.DataFrame) -> np.ndarray:
+    """One word for each site. See WAYS in src/drier_sites/tool.py."""
+    return np.select(
+        [z23.flooded.isna() | z3.flooded.isna(), z3.flooded > 0, z3.unknown > 0, z23.flooded > 0, z23.unknown > 0],
+        ["no answer", "crosses zone 3", "bridge", "crosses zone 2", "bridge"], "dry")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--raw", type=Path, required=True)
+    ap.add_argument("--cut", nargs="*", help="only cut the roads of these 100 km squares into steps and stop, so that two runs can share the work")
+    a = ap.parse_args()
+    raw = a.raw / "planning"
+    if a.cut is not None:
+        for tile in a.cut or tiles(raw):
+            cut_roads(raw, tile)
+        return
+    d = pd.read_csv(ROOT / "data/sites.csv.gz", usecols=["entity", "e", "n", "hectares"])
+    r = read_roads(raw)
+    print(f"{len(r['x']):,} steps of road", flush=True)
+    start, gap = starts(r, d)
+    print("starts found", flush=True)
+    z3, z23 = best(Network(r, river_kinds(r, (1,))), start), best(Network(r, river_kinds(r)), start)
+    way = answer(z3, z23)
+    # the trouble is told for zone 3 where the way out crosses it, otherwise for both zones together
+    tell = z23.mask(pd.Series(np.isin(way, ["crosses zone 3", "bridge"]) & (z3.flooded + z3.unknown > 0)), z3)
+    out = pd.DataFrame({"entity": d.entity, "way_out": way, "zone3_m": z3.flooded, "zones_m": z23.flooded, "crossing_m": tell.unknown, "road_gap_m": gap})
+    at = tell.meets.fillna(-1).astype(int).to_numpy()
+    lon, lat = Transformer.from_crs(27700, 4326, always_xy=True).transform(r["x"][at].astype(float), r["y"][at].astype(float))
+    ok = at >= 0
+    out["meets_lat"], out["meets_lon"] = np.where(ok, np.round(lat, 5), np.nan), np.where(ok, np.round(lon, 5), np.nan)
+    out["meets_road"] = np.where(ok, r["label"][r["link"][at]], "")
+    for c in ("zone3_m", "zones_m", "crossing_m", "road_gap_m"):
+        out[c] = out[c].round().astype("Int64")
+    out.to_csv(ROOT / "data/ways_out.csv.gz", index=False, compression={"method": "gzip", "mtime": 0})  # the same file every time
+    print(out.way_out.value_counts(normalize=True).round(3).to_string())
+    print(out.describe().round(1).to_string())
+
+
+if __name__ == "__main__":
+    main()

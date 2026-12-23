@@ -16,11 +16,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from drier_sites import tables  # noqa: E402
-from drier_sites.tool import level, row_note  # noqa: E402
+from drier_sites.tool import WAY_NOTE, WAYS, level, row_note  # noqa: E402
 from page import legend, render, table  # noqa: E402
 
 COLOURS = ["#cce3fd", "#338ced", "#0e3d7e"]  # low, medium, high
+WAY_COLOURS = ["#cce3fd", "#b07fd8", "#5b1a8b", "#8a8f96", "#ffffff"]  # in the order of WAYS
 EXAMPLE = "Stockport Metropolitan Borough Council"
+
+
+def way(r):
+    """The way out for the page: a number for the answer, and only where it is not dry the metres, the place and the road."""
+    k = list(WAYS).index(r.way_out)
+    if pd.isna(r.meets_lat):
+        return [k]
+    return [k, int(r.zone3_m), int(r.zones_m), int(r.crossing_m), r.meets_lat, r.meets_lon, r.meets_road if isinstance(r.meets_road, str) else ""]
 
 
 def main():
@@ -30,22 +39,25 @@ def main():
     blank = lambda v: 0 if pd.isna(v) else v  # noqa: E731
     rows = [
         [r.lat, r.lon, int(blank(r.homes)), round(float(blank(r.hectares)), 2), int(r.permitted), *[round(float(v), 3) for v in (r.high, r.medium)], num[r.council], r.address if isinstance(r.address, str) else "",
-         r.permission_date if isinstance(r.permission_date, str) else "", *[round(100 * float(v)) for v in (r.zone3, r.zone2, r.surface_high, r.surface_medium, r.surface_low)], r.reference if isinstance(r.reference, str) else ""]
+         r.permission_date if isinstance(r.permission_date, str) else "", *[round(100 * float(v)) for v in (r.zone3, r.zone2, r.surface_high, r.surface_medium, r.surface_low)], r.reference if isinstance(r.reference, str) else "", *way(r)]
         for r in d.itertuples()
     ]
     lv = level(d.high, d.medium)
     s = tables.sectors()
     short = [n.replace("Metropolitan Borough Council", "").replace("London Borough of ", "").replace("Borough Council", "").replace("District Council", "").replace("City Council", "").replace(" Council", "").replace("Royal Borough of ", "").replace(" Metropolitan", "").strip() for n in names]
     js = (ROOT / "scripts/search.js").read_text().split("if (typeof module")[0] + """
-const COL=%s,$=i=>document.getElementById(i),S=DATA.sites,esc=t=>String(t).replace(/[<&>"]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;','"':'&quot;'}[c]));
+const COL=%s,WCOL=%s,$=i=>document.getElementById(i),S=DATA.sites,esc=t=>String(t).replace(/[<&>"]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;','"':'&quot;'}[c]));
 const homesText=s=>s[2]?s[2].toLocaleString('en-GB'):'not given';
 const some=l=>l.filter(x=>x[1]>0).map(x=>x[0]+' '+x[1]+'%%').join(', '),parts=s=>{const a=some([['zone 3',s[10]],['zone 2',s[11]]]),b=some([['high',s[12]],['medium',s[13]],['low',s[14]]]);return [a,b&&'surface water '+b].filter(Boolean).join('; ')||'none mapped'};
 const old=s=>s[9]&&s[9]<DATA.old,perm=s=>s[4]?(s[9]?s[9].slice(0,7)+(old(s)?', lapsed or begun?':''):'yes, no date'):'not recorded';
-const dots=S.map(s=>L.circleMarker([s[0],s[1]],{radius:2.4,stroke:false,fillColor:COL[level(s,.1)],fillOpacity:.95}).bindTooltip(()=>tip({'Site':s[8]||'no address','Council':DATA.councils[s[7]],'Homes':homesText(s),'Permission':perm(s),'Share of the site at risk':parts(s)})).addTo(map));
+const wayText=s=>{const a=s[17]||s[18],m=[a?'about '+a+' m of road':'',s[19]?s[19]+' m at a crossing':''].filter(Boolean).join(' and ');return DATA.ways[s[16]]+(m?', '+m:'')+(s[22]?', first at '+s[22]:'')};
+const wayCount=l=>DATA.ways.map((w,k)=>[l.filter(x=>S[x.i][16]===k).length,w]).filter(x=>x[0]).map(x=>x[0]+' '+esc(x[1])).join('; ');
+let spot=null;const meet=s=>{if(spot){spot.remove();spot=null}if(s[20])spot=L.circleMarker([s[20],s[21]],{radius:8,color:'#c2185b',weight:3,fill:false}).bindTooltip('The way out first meets the mapped flood area or a river crossing here').addTo(map)};
+const dots=S.map(s=>L.circleMarker([s[0],s[1]],{radius:2.4,stroke:false,fillColor:COL[level(s,.1)],fillOpacity:.95}).bindTooltip(()=>tip({'Site':s[8]||'no address','Council':DATA.councils[s[7]],'Homes':homesText(s),'Permission':perm(s),'Share of the site at risk':parts(s),'Way out on foot':wayText(s)})).on('click',()=>meet(s)).addTo(map));
 let ring=null,last=null,area=null;
 const size=()=>{const z=map.getZoom();return z<8?2.4:z<10?3.5:z<12?5:7};
-function paint(){const on=last?new Set(last.good.map(x=>x.i)):null,all=last?new Set([...last.good,...last.same,...last.out].map(x=>x.i)):null,limit=+$('limit').value/100;
- dots.forEach((m,i)=>{const o=on&&on.has(i),a=!all||all.has(i);m.setRadius(size()*(o?1.5:1));m.setStyle({fillColor:COL[level(S[i],limit)],fillOpacity:a?.95:.25,stroke:!!o,color:'#f47230',weight:2.5})});if(last)last.good.forEach(x=>dots[x.i].bringToFront())}
+function paint(){$('lrisk').hidden=$('show').value==='way';$('lway').hidden=!$('lrisk').hidden;const on=last?new Set(last.good.map(x=>x.i)):null,all=last?new Set([...last.good,...last.same,...last.out].map(x=>x.i)):null,limit=+$('limit').value/100;
+ dots.forEach((m,i)=>{const o=on&&on.has(i),a=!all||all.has(i);m.setRadius(size()*(o?1.5:1));const w=$('show').value==='way';m.setStyle({fillColor:w?WCOL[S[i][16]]:COL[level(S[i],limit)],fillOpacity:a?.95:.25,stroke:!!o||(w&&S[i][16]===4),color:o?'#f47230':'#8a8f96',weight:o?2.5:1})});if(last)last.good.forEach(x=>dots[x.i].bringToFront())}
 map.on('zoomend',paint);
 const place=t=>{t=t.trim();let m=t.match(/^(-?\\d+(?:\\.\\d+)?)\\s*[, ]\\s*(-?\\d+(?:\\.\\d+)?)$/);if(m)return[+m[1],+m[2]];if(/^[A-Z]{1,2}\\d[A-Z\\d]?$/i.test(t))return null;m=t.toUpperCase().match(/^([A-Z]{1,2}\\d[A-Z\\d]?)\\s*(\\d)([A-Z]{2})?$/);return m&&DATA.sectors[m[1]+' '+m[2]]||null};
 function run(){
@@ -56,16 +68,16 @@ function run(){
  else if($('go').value!==''){const c=+$('go').value;where={council:c};area='on the register of '+DATA.councils[c];map.fitBounds(L.latLngBounds(S.filter(s=>s[7]===c).map(s=>[s[0],s[1]])).pad(.05))}
  else{last=null;area=null;$('out').innerHTML='Choose a council, or give a postcode and a distance.';$('list').innerHTML='';map.setView([52.9,-1.4],6);paint();return}
  last=search(S,where,homes,own,limit);const n=last.good.length+last.same.length+last.out.length,blank=last.good.filter(x=>!S[x.i][2]).length,near=ring&&!/^-?\\d/.test($('place').value.trim()),no=last.good.filter(x=>!S[x.i][4]).length,ol=last.good.filter(x=>S[x.i][4]&&old(S[x.i])).length;
- const risk=own===2?'high':'medium',g=last.good.length;$('out').innerHTML=(!n?`<p><b>No register sites</b> ${esc(area)}.</p>`:!g?`<p><b>None of the ${n} register sites</b> ${esc(area)} is at lower mapped flood risk than a site at ${risk} risk${homes>1?` with room for ${homes} homes`:''}.</p>`:`<p><b>${g} of ${n} register sites</b> ${esc(area)} ${g>1?'are':'is'} at lower mapped flood risk than a site at ${risk} risk${homes>1?`: ${g-blank} with room for ${homes} homes or more, and ${blank} where the register gives no number of homes`:''}.</p><p>No permission recorded: ${no}. Permission more than three years old, so probably lapsed or the work has begun: ${ol}.</p>`)+(last.small.length?`<p>Another ${last.small.length} lower-risk sites are smaller. Together they have ${last.small.reduce((a,i)=>a+S[i][2],0).toLocaleString('en-GB')} homes on the register. The guidance allows a series of smaller sites.</p>`:'')+(last.same.length?`<p>${last.same.length} more at ${risk} risk like yours. If nothing at lower risk is available, the guidance says to look for the lowest risk among those too. Compare them by hand: they are in the download.</p>`:'')+(near?'<p>The circle starts from the middle of the postcode sector. For an exact start, give a latitude and longitude.</p>':'');
- $('list').innerHTML=last.good.length?`<table><thead><tr><th>Site</th>${last.good[0].km===null?'':'<th>km</th>'}<th>Risk</th><th>Homes</th><th>Hectares</th><th>Permission</th><th>Share at risk</th></tr></thead><tbody>${last.good.slice(0,200).map(x=>{const s=S[x.i];return `<tr data-i="${x.i}"><td>${esc(s[8]||'no address')}</td>${x.km===null?'':`<td>${x.km.toFixed(1)}</td>`}<td>${LEVELS[x.level]}</td><td>${homesText(s)}</td><td>${s[3]||'not given'}</td><td>${perm(s)}</td><td>${esc(parts(s))}</td></tr>`}).join('')}</tbody></table>`:'';
- $('list').querySelectorAll('tr[data-i]').forEach(r=>r.addEventListener('click',()=>{const s=S[r.dataset.i];map.setView([s[0],s[1]],15);dots[r.dataset.i].openTooltip()}));paint()}
+ const risk=own===2?'high':'medium',g=last.good.length;$('out').innerHTML=(!n?`<p><b>No register sites</b> ${esc(area)}.</p>`:!g?`<p><b>None of the ${n} register sites</b> ${esc(area)} is at lower mapped flood risk than a site at ${risk} risk${homes>1?` with room for ${homes} homes`:''}.</p>`:`<p><b>${g} of ${n} register sites</b> ${esc(area)} ${g>1?'are':'is'} at lower mapped flood risk than a site at ${risk} risk${homes>1?`: ${g-blank} with room for ${homes} homes or more, and ${blank} where the register gives no number of homes`:''}.</p><p>No permission recorded: ${no}. Permission more than three years old, so probably lapsed or the work has begun: ${ol}.</p><p>Way out of these sites on foot, for flooding from rivers and the sea: ${wayCount(last.good)}.</p>`)+(last.small.length?`<p>Another ${last.small.length} lower-risk sites are smaller. Together they have ${last.small.reduce((a,i)=>a+S[i][2],0).toLocaleString('en-GB')} homes on the register. The guidance allows a series of smaller sites.</p>`:'')+(last.same.length?`<p>${last.same.length} more at ${risk} risk like yours. If nothing at lower risk is available, the guidance says to look for the lowest risk among those too. Compare them by hand: they are in the download.</p>`:'')+(near?'<p>The circle starts from the middle of the postcode sector. For an exact start, give a latitude and longitude.</p>':'');
+ $('list').innerHTML=last.good.length?`<table><thead><tr><th>Site</th>${last.good[0].km===null?'':'<th>km</th>'}<th>Risk</th><th>Homes</th><th>Hectares</th><th>Permission</th><th>Share at risk</th><th>Way out on foot</th></tr></thead><tbody>${last.good.slice(0,200).map(x=>{const s=S[x.i];return `<tr data-i="${x.i}"><td>${esc(s[8]||'no address')}</td>${x.km===null?'':`<td>${x.km.toFixed(1)}</td>`}<td>${LEVELS[x.level]}</td><td>${homesText(s)}</td><td>${s[3]||'not given'}</td><td>${perm(s)}</td><td>${esc(parts(s))}</td><td>${esc(wayText(s))}</td></tr>`}).join('')}</tbody></table>`:'';
+ $('list').querySelectorAll('tr[data-i]').forEach(r=>r.addEventListener('click',()=>{const s=S[r.dataset.i];map.setView([s[0],s[1]],15);meet(s);dots[r.dataset.i].openTooltip()}));paint()}
 $('csv').addEventListener('click',()=>{if(!last)return;const q=v=>{let t=String(v??'');if(/^[=+@-]/.test(t)&&isNaN(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
- const rows=[['result','reasons','address','council','register reference','km','homes','hectares','permission','permission date','mapped flood risk','flood zone 3 %%','flood zone 2 %%','surface high %%','surface medium %%','surface low %%','latitude','longitude','note']];const note=DATA.note.replace('10%%',$('limit').value+'%%');
- for(const [name,l] of [['candidate',last.good],['same level: compare',last.same],['ruled out',last.out]])for(const x of l){const s=S[x.i];rows.push([name,x.why,s[8],DATA.councils[s[7]],s[15],x.km===null?'':x.km.toFixed(2),s[2]||'',s[3]||'',s[4]?'yes':'not recorded',s[9],LEVELS[x.level],s[10],s[11],s[12],s[13],s[14],s[0],s[1],note])}
- if(rows.length===1)rows.push(['no register sites in the area of search',...Array(17).fill(''),note]);
+ const rows=[['result','reasons','address','council','register reference','km','homes','hectares','permission','permission date','mapped flood risk','flood zone 3 %%','flood zone 2 %%','surface high %%','surface medium %%','surface low %%','latitude','longitude','way out on foot','way out: road in zone 3, m','way out: road in zones 2 and 3, m','way out: not known at river crossings, m','way out first meets: latitude','way out first meets: longitude','way out first meets: road','note']];const note=DATA.note.replace('10%%',$('limit').value+'%%');
+ for(const [name,l] of [['candidate',last.good],['same level: compare',last.same],['ruled out',last.out]])for(const x of l){const s=S[x.i];rows.push([name,x.why,s[8],DATA.councils[s[7]],s[15],x.km===null?'':x.km.toFixed(2),s[2]||'',s[3]||'',s[4]?'yes':'not recorded',s[9],LEVELS[x.level],s[10],s[11],s[12],s[13],s[14],s[0],s[1],DATA.ways[s[16]],...(s[16]===4?['','','']:[s[17]||0,s[18]||0,s[19]||0]),s[20]||'',s[21]||'',s[22]||'',note])}
+ if(rows.length===1)rows.push(['no register sites in the area of search',...Array(24).fill(''),note]);
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\\ufeff'+rows.map(r=>r.map(q).join(',')).join('\\r\\n')],{type:'text/csv'}));a.download='register-sites.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
-$('go').addEventListener('change',()=>{$('place').value='';run()});$('place').addEventListener('change',()=>{if($('place').value.trim())$('go').value=''});['place','km','homes','own','limit'].forEach(i=>$(i).addEventListener('change',run));run();
-""" % json.dumps(COLOURS)
+$('go').addEventListener('change',()=>{$('place').value='';run()});$('place').addEventListener('change',()=>{if($('place').value.trim())$('go').value=''});['place','km','homes','own','limit'].forEach(i=>$(i).addEventListener('change',run));$('show').addEventListener('change',paint);run();
+""" % (json.dumps(COLOURS), json.dumps(WAY_COLOURS))
     order = sorted(range(len(names)), key=lambda i: short[i])
     opts = '<option value="">All of England</option>' + "".join(f'<option value="{i}"{" selected" if names[i] == EXAMPLE else ""}>{short[i]}</option>' for i in order)
     t = d.assign(level=lv, homes=d.homes.fillna(0)).groupby("council").agg(sites=("level", "size"), low=("level", lambda v: (v == 0).mean()), high=("level", lambda v: (v == 2).mean()), free=("level", lambda v: ((v == 0) & (d.permitted[v.index] == 0)).sum()))
@@ -87,11 +99,13 @@ input,select,button{{font:inherit;font-size:15px;padding:7px 9px;border:1px soli
             (f"{(lv == 2).mean():.0%}", "are at high mapped risk from at least one of them on more than a tenth of the site"),
             (f"{free:,}", "are at low mapped risk and have no permission recorded"),
         ],
-        data={"note": row_note(), "old": about["old_permission_before"], "sites": rows, "councils": short, "sectors": {k: [a_, b_] for k, a_, b_ in zip(s.index, s.lat, s.lon)}},
+        data={"note": row_note(), "ways": list(WAYS.values()), "old": about["old_permission_before"], "sites": rows, "councils": short, "sectors": {k: [a_, b_] for k, a_, b_ in zip(s.index, s.lat, s.lon)}},
         map_js=js,
         legend_html=f"""<div class="ctl" style="margin:12px 0 0"><label>Council<select id="go">{opts}</select></label><label>or a postcode<input id="place" size="12" placeholder="SK7 1AB"></label><label>within, km<input id="km" type="number" min="0.5" max="60" step="0.5" value="5"></label>
-<label>Homes needed<input id="homes" type="number" min="1" value="10"></label><label>Risk at your own site<select id="own"><option value="high">high</option><option value="medium">medium</option></select></label><label>Share of a site that may be at risk<select id="limit"><option value="0">none</option><option value="10" selected>up to 10%</option><option value="25">up to 25%</option></select></label></div>"""
-        + legend(list(zip(COLOURS, ["low mapped risk", "medium", "high"]))).replace("</div>", '<span><i class="dot" style="border-color:#f47230"></i>at lower risk, in your search</span></div>'),
+<label>Homes needed<input id="homes" type="number" min="1" value="10"></label><label>Risk at your own site<select id="own"><option value="high">high</option><option value="medium">medium</option></select></label><label>Share of a site that may be at risk<select id="limit"><option value="0">none</option><option value="10" selected>up to 10%</option><option value="25">up to 25%</option></select></label><label>Colour the sites by<select id="show"><option value="risk">flood risk of the site</option><option value="way">way out on foot</option></select></label></div>"""
+        + "".join(f'<div id="{i}"{h}>' + legend(list(zip(c, words))).replace("</div>", f'{more}<span><i class="dot" style="border-color:#f47230"></i>at lower risk, in your search</span></div>') + "</div>" for i, h, c, words, more in (
+            ("lrisk", "", COLOURS, ["low mapped risk", "medium", "high"], ""),
+            ("lway", " hidden", WAY_COLOURS[:4], ["a dry way out is mapped", "crosses Flood Zone 2", "crosses Flood Zone 3", "not known: a bridge or river crossing"], '<span><i class="dot" style="border-color:#8a8f96"></i>no answer</span>'))),
         body=body,
         footer=f"A first look from open data, not a sequential test and not planning advice. The council's strategic flood risk assessment comes first. Groundwater, sewers, reservoirs and climate change are not covered. Registers as published on planning.data.gov.uk, {about['register_nice']}. "
         "Registers &copy; Crown copyright and database right 2026. Contains Environment Agency information &copy; Environment Agency copyright and/or database right 2026. Some features of the flood maps are based on digital spatial data from the Centre for Ecology &amp; Hydrology, &copy; NERC (CEH). Contains OS data &copy; Crown copyright and database right 2026, Royal Mail data &copy; Royal Mail copyright and database right 2026 and National Statistics data &copy; Crown copyright and database right 2026. "

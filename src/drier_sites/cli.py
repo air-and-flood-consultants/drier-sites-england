@@ -18,15 +18,18 @@ def _flat(s, decision="", reasons=""):
     return {**{k: v for k, v in s.items() if k not in ("share_of_site", "way_out")}, **s.get("share_of_site", {}), **way, "result": decision, "reasons": reasons}
 
 
+def _ways(n):
+    return "; ".join(f"{v} {'site' if v == 1 else 'sites'}: {k}" for k, v in n.items() if v)
+
+
 def _way(s):
     """The way out in a few words, with the metres and the place."""
     w = s["way_out"]
     t, z3, both, soft, at = w["answer"], w["road_in_flood_zone_3_m"], w["road_in_flood_zones_2_and_3_m"], w["not_known_at_river_crossings_m"], w["first_met"]
     if at is None:
         return t
-    m = f", about {z3 or both} m of road" if z3 or both else ""
-    m += f"{' and' if m else ','} {soft} m at a crossing" if soft else ""
-    return f"{t}{m}, first at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "")
+    m = ", ".join(f"about {max(10, int(v / 10 + 0.5) * 10):,} m {k}" for v, k in ((z3 or both, "of road in the flood zones"), (soft, "at a crossing")) if v)  # a step is about 10 m
+    return f"{t}{f' ({m})' if m else ''}, first at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "")
 
 
 def _write(path, rows, note=None):
@@ -91,7 +94,7 @@ def main(argv=None) -> int:
         k, n = r["of_which_without_a_number_of_homes"], r["candidates_found"]
         print(f"{r['register_sites_in_the_area']} register sites in the area of search. {n} at lower mapped flood risk than yours" + (f": {n - k} with room for {a.homes} homes or more, and {k} that do not say how many homes" if a.homes > 1 else "") + ".")
         if n:
-            print("Walking way out of those: " + "; ".join(f"{v} {k}" for k, v in r["candidates_by_way_out"].items() if v) + ".")
+            print("Walking way out of those: " + _ways(r["candidates_by_way_out"]) + ".")
         for x in r["candidates"][: a.most]:
             print(" ", _line(x))
         if r["same_level_found"]:
@@ -103,7 +106,7 @@ def main(argv=None) -> int:
         print(f"{r['council']}: {r['register_sites']} sites on the register.")
         for k, v in r["by_risk"].items():
             print(f"  {k:<6} {v['sites']} sites, {v['homes']:,} homes, {v['sites_without_recorded_permission']} without a recorded permission. {MEANING[k]}")
-        print("Walking way out of the sites at low risk: " + "; ".join(f"{v} {k}" for k, v in r["low_risk_sites_by_way_out"].items() if v) + ".")
+        print("Walking way out of the sites at low risk: " + _ways(r["low_risk_sites_by_way_out"]) + ".")
     print(r["note"])
     print(r["way_out_note"])
     return 0

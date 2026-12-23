@@ -32,10 +32,10 @@ ROW_NOTE = "To check only: not found to be reasonably available, and most possib
 
 WAYS = {
     "dry": "a dry way out is mapped",
-    "crosses zone 2": "no dry way out mapped: crosses Flood Zone 2",
-    "crosses zone 3": "no dry way out mapped: crosses Flood Zone 3",
-    "bridge": "not known: depends on a bridge or river crossing",
-    "no answer": "no answer: no mapped road at the site, or none that leads to the main roads",
+    "crosses zone 2": "no dry way out mapped, crosses Flood Zone 2",
+    "crosses zone 3": "no dry way out mapped, crosses Flood Zone 3",
+    "bridge": "not known, depends on a bridge or river crossing",
+    "no answer": "no answer, no mapped road at the site or none that leads to the main roads",
 }
 WAY_NOTE = (
     "Way out: on foot, along roads in OS Open Roads, for flooding from rivers and the sea only. It does not change the site's risk level. Whether a bridge or a raised road "

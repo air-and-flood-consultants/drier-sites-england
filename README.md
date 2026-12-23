@@ -4,7 +4,7 @@
 
 New homes in an area at risk of flooding must pass a sequential test: show that no reasonably available site has a lower risk. Somebody has to
 look for those sites. This tool starts the search. It checks 27,293 sites on England's brownfield land registers against the official maps of flooding from rivers, the sea and
-surface water, on one scale, and lists every one in your area of search with the reason it fits or does not.
+surface water, on one scale, and lists every one in your area of search with the reason it fits or does not. It also says whether there is a mapped dry walking way out of each site.
 
 - A **planning officer** gets the council's register ranked by flood risk. National guidance says councils ["may also find it helpful to keep an up-to-date register"](https://www.gov.uk/guidance/flood-risk-and-coastal-change) of such sites.
 - A **developer, architect or their consultant** gets a first list before paying for a full report, and sees early if the test is likely to be hard.
@@ -21,6 +21,31 @@ surface water, on one scale, and lists every one in your area of search with the
 - **The registers alone are not enough.** We read 12 published sequential tests, officers' reports and appeal decisions. Five of them name every site they discuss: 154 entries, of which 17 were on a register. Of the 12, only 3 say
   that the register was searched. Inspectors and the Secretary of State accepted 17 sites as reasonably available, and none of those was on a register: they were fields or sites in emerging local plans. For a large scheme at the edge of a town,
   start with the council's land availability assessment instead.
+
+### Is there a dry way out?
+
+A site can be dry and still be ringed by flooded roads. National guidance says ["access routes should allow occupants to safely access and exit their dwellings in design flood conditions"](https://www.gov.uk/guidance/flood-risk-and-coastal-change)
+(paragraph 047), with limited depths of water accepted under conditions. Councils meet this in practice. In West Norfolk a [2025 committee report](https://democracy.west-norfolk.gov.uk/documents/s79576/25.00270.F.pdf) on one new
+home says the site is "in Flood Zone 1 and located in a Dry Island", and the emergency planner asked for flood warnings and an evacuation plan. The officer still recommended approval. It is better to know this before paying for a report.
+
+So the tool looks for a walk from each site along mapped roads that stays out of Flood Zones 2 and 3. **Of the 15,667 sites at low risk, 536 have no such way out:** 519 have to cross Flood Zone 3, and 17 cross only Zone 2. For another 65 it
+depends on a bridge or river crossing, which we call not known. 56 have no answer, because no mapped road is near enough. For each site you get the metres of road inside the flood zones and the place where the way out first meets them. The site's own risk level stays as it was.
+
+**Does it find more than the site's own flood level does? Yes, but not everywhere.** We took 12,258 sites within a kilometre of a recorded river or sea flood. In 1,030 of them every road out crossed a flood that really happened. How many had each method flagged, from Flood Zone 3 alone?
+
+| Method | Cut-off sites found | Sites flagged | Flags that a recorded flood bears out |
+|---|---|---|---|
+| This check of the way out | 875 (85%) | 2,619 | 33% |
+| The site's own level: Zone 3 on more than a tenth of it | 779 (76%) | 2,852 | 27% |
+| Any Zone 3 on the site at all (added after the first look) | 856 (83%) | 3,549 | 24% |
+| Zone 3 on the ground within 100 m, no roads, as many flags | 753 (73%) | 2,619 | 29% |
+
+- The check finds 9 more in a hundred than the site's own level (range 4 to 15).
+- Of the sites in this test that the tool shows at low risk, 108 were cut off. The check had flagged 81 of them, and another 263 with no such flood on record.
+- **In London the site's own level did as well:** 111 of 128 found, against 108.
+- **On floods that did not go into the Environment Agency's flood map** the gain is smaller and not certain: 4 in a hundred (range 4 fewer to 12 more).
+- **A dry answer is not a promise.** 155 sites where the check had counted no Zone 3 road on the way out were cut off all the same. And records are incomplete, so a flag without a recorded flood is not proof of a mistake.
+- The test uses the same roads as the check. It tests the flood maps, not whether a footpath or a private road is missing.
 
 ### Can anything say which sites will come forward?
 
@@ -87,7 +112,8 @@ Consultants sell sequential test reports, and land finding services hold registe
 
 1. puts every register site in England on one flood risk scale for rivers, sea and surface water;
 2. writes down why each site was ruled out, so that a council can check the list;
-3. counts how few of the sites in real searches are on a register.
+3. says for each site whether there is a mapped dry way out on foot, and tests that against floods that happened;
+4. counts how few of the sites in real searches are on a register.
 
 If you know of one, please open an issue and we will link to it.
 
@@ -98,6 +124,9 @@ If you know of one, please open an issue and we will link to it.
 - **Some sites give no number of homes.** They are kept as candidates and counted. Check them first.
 - **2,197 live entries are left out** because they lie outside the council that filed them. Nearly all are in one upload by Hackney that holds other boroughs' sites. Most of these are under the right council as well, but not all.
 - **Registers give a point, not a boundary.** Risk is for a circle as large as the site. For a long or crooked site the true share can differ a lot.
+- **The way out does not show safe access for a planning application.** That needs flood depths, speeds and a professional. It covers walking, rivers and the sea. It leaves out driving, footpaths, surface water and climate change.
+- **Bridges and raised roads are not known.** Where a road crosses a river, flooded road within 30 m (100 m for tidal rivers) is called not known. A road on a bank cannot be told from this data, so some flagged ways may be dry in fact.
+- **Short crossings are the least sure.** Roads are read in steps of about 10 m. Of the flags for up to 20 m of road, 22% were borne out by a recorded flood, and of those for more than 100 m, 39%.
 - **Flood defences are not counted.** Flood Zones show the land that would flood without them, and the sequential test works that way too. So most of the register in riverside London is at high risk here, behind the Thames defences.
 - **Today's maps only.** Climate change, groundwater, sewers and reservoirs are not covered.
 - **Registers can be old.** A site may be built, sold or tied up. Look at the date of the entry.
@@ -117,7 +146,19 @@ python scripts/fetch_flood_maps.py --raw <folder>
 python scripts/build_data.py --raw <folder>
 ```
 ```bash
+python scripts/fetch_ways_out.py --raw <folder>
+```
+```bash
+python scripts/ways_out.py --raw <folder>
+```
+```bash
 python scripts/evaluate.py --raw <folder>
+```
+```bash
+python scripts/recorded_floods.py --raw <folder>
+```
+```bash
+python scripts/evaluate_ways_out.py --raw <folder>
 ```
 ```bash
 python scripts/make_map.py

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from drier_sites import tables  # noqa: E402
 from drier_sites.tool import WAY_NOTE, WAYS, level, row_note  # noqa: E402
-from page import legend, render, table  # noqa: E402
+from page import bars, legend, render, table  # noqa: E402
 
 COLOURS = ["#cce3fd", "#338ced", "#0e3d7e"]  # low, medium, high
 WAY_COLOURS = ["#cce3fd", "#b07fd8", "#5b1a8b", "#8a8f96", "#ffffff"]  # in the order of WAYS
@@ -50,8 +50,8 @@ const COL=%s,WCOL=%s,$=i=>document.getElementById(i),S=DATA.sites,esc=t=>String(
 const homesText=s=>s[2]?s[2].toLocaleString('en-GB'):'not given';
 const some=l=>l.filter(x=>x[1]>0).map(x=>x[0]+' '+x[1]+'%%').join(', '),parts=s=>{const a=some([['zone 3',s[10]],['zone 2',s[11]]]),b=some([['high',s[12]],['medium',s[13]],['low',s[14]]]);return [a,b&&'surface water '+b].filter(Boolean).join('; ')||'none mapped'};
 const old=s=>s[9]&&s[9]<DATA.old,perm=s=>s[4]?(s[9]?s[9].slice(0,7)+(old(s)?', lapsed or begun?':''):'yes, no date'):'not recorded';
-const wayText=s=>{const a=s[17]||s[18],m=[a?'about '+a+' m of road':'',s[19]?s[19]+' m at a crossing':''].filter(Boolean).join(' and ');return DATA.ways[s[16]]+(m?', '+m:'')+(s[22]?', first at '+s[22]:'')};
-const wayCount=l=>DATA.ways.map((w,k)=>[l.filter(x=>S[x.i][16]===k).length,w]).filter(x=>x[0]).map(x=>x[0]+' '+esc(x[1])).join('; ');
+const wayText=s=>{const a=s[17]||s[18],ten=v=>Math.max(10,Math.floor(v/10+.5)*10).toLocaleString('en-GB'),m=[a?'about '+ten(a)+' m of road in the flood zones':'',s[19]?'about '+ten(s[19])+' m at a crossing':''].filter(Boolean).join(', ');return DATA.ways[s[16]]+(m?' ('+m+')':'')+(s[22]?', first at '+s[22]:'')};
+const wayCount=l=>DATA.ways.map((w,k)=>[l.filter(x=>S[x.i][16]===k).length,w]).filter(x=>x[0]).map(x=>x[0]+(x[0]===1?' site: ':' sites: ')+esc(x[1])).join('; ');
 let spot=null;const meet=s=>{if(spot){spot.remove();spot=null}if(s[20])spot=L.circleMarker([s[20],s[21]],{radius:8,color:'#c2185b',weight:3,fill:false}).bindTooltip('The way out first meets the mapped flood area or a river crossing here').addTo(map)};
 const dots=S.map(s=>L.circleMarker([s[0],s[1]],{radius:2.4,stroke:false,fillColor:COL[level(s,.1)],fillOpacity:.95}).bindTooltip(()=>tip({'Site':s[8]||'no address','Council':DATA.councils[s[7]],'Homes':homesText(s),'Permission':perm(s),'Share of the site at risk':parts(s),'Way out on foot':wayText(s)})).on('click',()=>meet(s)).addTo(map));
 let ring=null,last=null,area=null;
@@ -84,10 +84,19 @@ $('go').addEventListener('change',()=>{$('place').value='';run()});$('place').ad
     t = t[t.sites >= 20].sort_values("high", ascending=False)
     a = about["reports"]
     free = int(((lv == 0) & (d.permitted == 0)).sum())
-    body = f"""<style>.ctl{{display:flex;flex-wrap:wrap;gap:12px 16px;margin:0 0 12px;align-items:end}}.ctl label{{font-size:14px;color:var(--ink2);display:grid;gap:4px;max-width:100%;min-width:0}}
+    ways = json.loads((ROOT / "results/metrics.json").read_text())["ways_out"]
+    reg, test = ways["register"]["by_answer_at_low_risk"], ways["test"]["rivers"]
+    every, later = test["all"], test["added_after_the_first_look"]
+    stuck = reg["crosses zone 3"] + reg["crosses zone 2"]
+    found = bars([("this check of the way out", every["check"]["found_share"], False), ("the site's own level: Flood Zone 3 on more than a tenth of it", every["own_level"]["found_share"], True), ("the ground within 100 m, without roads", every["ground_100_m"]["found_share"], True)])
+    body = f"""<style>.ctl{{display:flex;flex-wrap:wrap;gap:12px 16px;margin:0 0 12px;align-items:end}}.ctl label{{font-size:14px;color:var(--ink2);display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-width:100%;min-width:0}}
 input,select,button{{font:inherit;font-size:15px;padding:7px 9px;border:1px solid #b9bec5;border-radius:6px;background:#fff;color:var(--ink);max-width:100%}}button{{cursor:pointer}}input[type=number]{{width:100px}}
 .scroll{{max-height:420px;overflow:auto}}#list{{max-height:420px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}}#list:empty{{display:none}}#list td:first-child{{white-space:normal;min-width:220px}}#list tbody tr{{cursor:pointer}}#out p{{margin:6px 0 10px}}</style>
 <h2>Sites to check</h2><p class="lede"><b>Candidates to check, not sites found to be reasonably available.</b> The council decides that. Registers leave out most possible sites, so a short or empty list does not show that there is no drier one.</p><div id="out" aria-live="polite"></div><div id="list"></div><p><button id="csv" type="button">Download every site looked at, with the reasons (CSV)</button></p>
+<h2>Is there a dry way out?</h2><p class="lede">A dry home is little use in a flood if every road from it is under water. National guidance asks for <a href="https://www.gov.uk/guidance/flood-risk-and-coastal-change">access routes that people can use safely in the flood the site is designed for</a>. So for each site we looked for a walk along mapped roads that stays out of Flood Zones 2 and 3. Of the {ways['register']['low_risk_sites']:,} sites at low risk, {stuck} have no such way: {reg['crosses zone 3']} have to cross Flood Zone 3 and {reg['crosses zone 2']} cross only Zone 2. Another {reg['bridge']} depend on a bridge or river crossing, which we call not known. Choose "way out on foot" above the list to see them, and click a site to see where its way out first meets the water. This does not change the site's own risk level.</p>
+<p class="lede"><b>It does not show safe access for a planning application.</b> That needs flood depths, speeds and a professional. Surface water, footpaths and driving are left out. Raised roads cannot be told from this data.</p>
+<h2>How good is the way out check?</h2><p class="lede">Tested on {every['cut_off']:,} sites that a recorded river or sea flood cut off, by the same roads. Share of them that each method had flagged, from Flood Zone 3 alone:</p>{found}
+<p class="lede" style="margin-top:12px">The check flagged {every['check']['flagged']:,} sites and the site's own level {every['own_level']['flagged']:,}. Most flags are not borne out by a recorded flood: {every['check']['right_when_flagged']:.0%} of the check's are. Records are incomplete, and a dry answer is not a promise: {later['by_metres']['no crossing']['cut_off']} sites where it had counted no Zone 3 road on the way out were cut off all the same. In London the site's own level did as well as the check.</p>
 <h2>What the registers leave out</h2><p class="lede">Registers hold previously developed land only: no greenfield sites, and few small permissions or sites for sale. We read {a['reports']} published documents on sequential tests that name every site they discuss. Of {a['sites']} entries, {a['on_register']} were on a register.</p>
 <h2>How the risk is judged</h2><p class="lede">One scale for rivers, sea and surface water, by yearly chance. The scale is ours, not the government's, and a council may rank differently. High: Flood Zone 3, or surface water high or medium, about 1 in 100 a year or more (1 in 200 for the sea). Medium: Flood Zone 2, or surface water low, between 1 in 1,000 and 1 in 100. Low: none of these on more than the share of the site you allow. Flood Zones ignore flood defences, and so does the sequential test: land behind the Thames defences counts as high. Registers give a point, not a boundary, so the risk is for a circle as large as the site.</p>
 <h2>By council</h2><p class="lede">Councils with 20 or more sites on the register. Click a heading to sort.</p><div class="scroll">{table(["Council", "Sites", "High risk", "Low risk", "Low risk, no permission recorded"], [[n, f"{int(r.sites):,}", f"{r.high:.0%}", f"{r.low:.0%}", f"{int(r.free):,}"] for n, r in t.iterrows()])}</div>"""
@@ -98,6 +107,7 @@ input,select,button{{font:inherit;font-size:15px;padding:7px 9px;border:1px soli
             (f"{len(d):,}", f"sites on the registers of {len(names)} councils, each checked for rivers, sea and surface water"),
             (f"{(lv == 2).mean():.0%}", "are at high mapped risk from at least one of them on more than a tenth of the site"),
             (f"{free:,}", "are at low mapped risk and have no permission recorded"),
+            (f"{stuck}", f"of the {ways['register']['low_risk_sites']:,} at low risk have no mapped dry way out on foot"),
         ],
         data={"note": row_note(), "ways": list(WAYS.values()), "old": about["old_permission_before"], "sites": rows, "councils": short, "sectors": {k: [a_, b_] for k, a_, b_ in zip(s.index, s.lat, s.lon)}},
         map_js=js,
@@ -108,7 +118,7 @@ input,select,button{{font:inherit;font-size:15px;padding:7px 9px;border:1px soli
             ("lway", " hidden", WAY_COLOURS[:4], ["a dry way out is mapped", "crosses Flood Zone 2", "crosses Flood Zone 3", "not known: a bridge or river crossing"], '<span><i class="dot" style="border-color:#8a8f96"></i>no answer</span>'))),
         body=body,
         footer=f"A first look from open data, not a sequential test and not planning advice. The council's strategic flood risk assessment comes first. Groundwater, sewers, reservoirs and climate change are not covered. Registers as published on planning.data.gov.uk, {about['register_nice']}. "
-        "Registers &copy; Crown copyright and database right 2026. Contains Environment Agency information &copy; Environment Agency copyright and/or database right 2026. Some features of the flood maps are based on digital spatial data from the Centre for Ecology &amp; Hydrology, &copy; NERC (CEH). Contains OS data &copy; Crown copyright and database right 2026, Royal Mail data &copy; Royal Mail copyright and database right 2026 and National Statistics data &copy; Crown copyright and database right 2026. "
+        "Registers &copy; Crown copyright and database right 2026. Contains Environment Agency information &copy; Environment Agency copyright and/or database right 2026. Some features of the flood maps are based on digital spatial data from the Centre for Ecology &amp; Hydrology, &copy; NERC (CEH). Roads and rivers: contains OS data &copy; Crown copyright and database right 2026. Postcodes: Royal Mail data &copy; Royal Mail copyright and database right 2026 and National Statistics data &copy; Crown copyright and database right 2026. "
         "All under the Open Government Licence v3.0. Your search stays in this browser. Built by Air &amp; Flood Consultants. Code: Apache 2.0.",
         centre=(52.9, -1.4), zoom=6,
     )

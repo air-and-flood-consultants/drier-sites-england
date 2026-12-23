@@ -3,7 +3,7 @@
 **Is there a site at lower flood risk for these homes?**
 
 New homes in an area at risk of flooding must pass a sequential test: show that no reasonably available site has a lower risk. Somebody has to
-look for those sites. This tool starts the search. It checks 27,300 sites on England's brownfield land registers against the official maps of flooding from rivers, the sea and
+look for those sites. This tool starts the search. It checks 27,293 sites on England's brownfield land registers against the official maps of flooding from rivers, the sea and
 surface water, on one scale, and lists every one in your area of search with the reason it fits or does not.
 
 - A **planning officer** gets the council's register ranked by flood risk. National guidance says councils ["may also find it helpful to keep an up-to-date register"](https://www.gov.uk/guidance/flood-risk-and-coastal-change) of such sites.
@@ -17,23 +17,23 @@ surface water, on one scale, and lists every one in your area of search with the
 ## What we found
 
 - **29% of register sites are at high mapped flood risk**, from rivers, the sea or surface water, on more than a tenth of the site. 57% are at low risk from all of them.
-- **5,794 sites are at low risk and have no permission recorded.** Another 7,908 at low risk have a permission from more than three years ago, which has probably lapsed or been started.
+- **5,793 sites are at low risk and have no permission recorded.** Another 7,905 at low risk have a permission from more than three years ago, which has probably lapsed or been started.
 - **The registers alone are not enough.** We read 12 published sequential tests, officers' reports and appeal decisions. Five of them name every site they discuss: 154 entries, of which 17 were on a register. Of the 12, only 3 say
   that the register was searched. Inspectors and the Secretary of State accepted 17 sites as reasonably available, and none of those was on a register: they were fields or sites in emerging local plans. For a large scheme at the edge of a town,
   start with the council's land availability assessment instead.
 
 ### Can anything say which sites will come forward?
 
-We tried. Of the sites without permission when first listed, 30% of those listed in 2021 and 2022 got one within three years. A small model was fitted on older sites and tested on these 908. The
+We tried. Of the sites without permission when first listed, 30% of those listed in 2021 and 2022 got one within three years. A small model was fitted on older sites and tested on these 907. The
 Brier score measures the error of a stated chance; lower is better:
 
 | Method | Brier score |
 |---|---|
-| One national rate | 0.220 |
+| One national rate | 0.219 |
 | The council's own earlier rate | 0.224 |
-| Small model: size, homes, owner, flood risk, council | 0.227 |
+| Small model: size, homes, owner, flood risk, council | 0.234 |
 
-**Not reliably.** In this test, which we set before we saw any score, one national rate did best, and the model was 3% worse (range from 39% worse to 16% better). We then tried other ways to split the sites. The model was worse for sites listed in 2021 and better for 2022, 2023 (0.153 against 0.175 for the national rate) and sites picked at random. There may be something to find, but not enough to trust for one site, so the tool gives no chance of a site coming forward. Ask the owner.
+**Not reliably.** In this test, which we set before we saw any score, one national rate did best, and the model was 7% worse (range from 50% worse to 17% better). We then tried other ways to split the sites. The model was worse for sites listed in 2021 and better for 2022, 2023 (0.154 against 0.173 for the national rate) and sites picked at random. There may be something to find, but not enough to trust for one site, so the tool gives no chance of a site coming forward. Ask the owner.
 
 ## Why this is needed
 
@@ -96,7 +96,7 @@ If you know of one, please open an issue and we will link to it.
 - **A first list, not a sequential test.** The council's strategic flood risk assessment comes first, then allocations, land availability assessments, permissions and sites on the market.
 - **Three levels cannot rank sites within a level.** The guidance looks for the lowest risk within high risk areas too. Sites at the same level as yours are listed apart, for you to compare.
 - **Some sites give no number of homes.** They are kept as candidates and counted. Check them first.
-- **2,190 live entries are left out** because they lie outside the council that filed them. Nearly all are in one upload by Hackney that holds other boroughs' sites. Most of these are under the right council as well, but not all.
+- **2,197 live entries are left out** because they lie outside the council that filed them. Nearly all are in one upload by Hackney that holds other boroughs' sites. Most of these are under the right council as well, but not all.
 - **Registers give a point, not a boundary.** Risk is for a circle as large as the site. For a long or crooked site the true share can differ a lot.
 - **Flood defences are not counted.** Flood Zones show the land that would flood without them, and the sequential test works that way too. So most of the register in riverside London is at high risk here, behind the Thames defences.
 - **Today's maps only.** Climate change, groundwater, sewers and reservoirs are not covered.

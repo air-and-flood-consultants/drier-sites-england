@@ -36,6 +36,12 @@ def owner(v):
 ONS = "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/{}/FeatureServer/0/query"
 AREAS = ("Local_Planning_Authorities_April_2019_UK_BUC_2022", "Local_Planning_Authorities_April_2022_UK_BUC_2022")  # before and after most councils merged
 
+# councils formed in 2023, after those outlines: the districts they replaced
+MERGED = {
+    "Cumberland Council": (19, 21, 22), "Westmorland and Furness Council": (20, 23, 24),
+    "North Yorkshire Council": (57, 58, 59, 60, 61, 62, 63), "Somerset Council": (314, 315, 316, 317),
+}
+
 
 def areas(raw: Path) -> dict:
     """Outline of every planning authority in England, old and new, by its code (E60...). Downloaded once."""
@@ -56,8 +62,10 @@ def areas(raw: Path) -> dict:
 def misplaced(d: pd.DataFrame, raw: Path) -> pd.Series:
     """Entries more than a kilometre outside the council that filed them: another council's site, or a wrong position."""
     a = areas(raw)
+    for name, old in MERGED.items():
+        a[name] = shapely.union_all([a[f"E60{k:06d}"] for k in old])
     bad = pd.Series(False, index=d.index)
-    for code, rows in d.groupby("area_code").groups.items():
+    for code, rows in d.groupby(np.where(d.council.isin(MERGED), d.council, d.area_code)).groups.items():
         if code in a:
             bad[rows] = ~shapely.contains_xy(a[code], d.e[rows].to_numpy(), d.n[rows].to_numpy())
     return bad
@@ -76,7 +84,7 @@ def read(raw: Path) -> pd.DataFrame:
     d["e"], d["n"] = e, n
     d = d[(d.e > 80_000) & (d.e < 660_000) & (d.n > 0) & (d.n < 660_000) & d.lon.notna()].copy()
     out, live_ = misplaced(d, raw), d["end-date"].isna()
-    print(f"{out.sum()} of {len(d)} entries left out: outside the council that filed them;", d.council[out].value_counts().head(5).to_dict(), "; no outline for", sorted(set(d.council[~d.area_code.isin(areas(raw))])))
+    print(f"{out.sum()} of {len(d)} entries left out: outside the council that filed them;", d.council[out].value_counts().head(5).to_dict(), "; no outline for", sorted(set(d.council[~d.area_code.isin(areas(raw)) & ~d.council.isin(MERGED)])))
     d = d[~out].copy()
     d.attrs["left_out"] = int((out & live_).sum())
     # some councils give hectares in square metres; nothing on a register is larger than 400 ha
@@ -147,7 +155,7 @@ def main():
     all_ = d[keep + ["first_listed", "permission_date", "updated", "end-date"]].copy()
     all_.to_pickle(raw / "register_all.pkl")
     all_["e"], all_["n"] = all_.e.round().astype(int), all_.n.round().astype(int)
-    live = all_[all_["end-date"].isna()].sort_values("updated").drop_duplicates(["e", "n", "address"], keep="last").drop(columns="end-date").sort_values(["council", "reference"])
+    live = all_[all_["end-date"].isna()].sort_values(["updated", "entity"]).drop_duplicates(["e", "n", "address"], keep="last").drop(columns="end-date").sort_values(["council", "reference", "entity"])
     live["lat"], live["lon"], live["hectares"] = live.lat.round(5), live.lon.round(5), live.hectares.round(3)
     live["permitted"] = live.permitted.astype(int)
     for c in ("first_listed", "permission_date", "updated"):

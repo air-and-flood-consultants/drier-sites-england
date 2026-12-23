@@ -13,8 +13,8 @@ Every council in England must publish a register of previously developed land th
 has the point, size, number of homes, ownership and permission of each.
 
 - Entries with an end date have been taken off a register and are left out.
-- Entries more than a kilometre outside the council that filed them are left out: 2,190 live ones. Nearly all are in one upload by Hackney that holds sites of other London
-  boroughs. Of 2,080 that we checked, 1,803 have a site we kept within 50 metres, and 154 have none within 200 metres, so some real sites are missing. Councils formed since 2022 (Cumberland, North Yorkshire, Somerset, Westmorland and Furness) are not in the outlines we use, so their entries are not checked for this.
+- Entries more than a kilometre outside the council that filed them are left out: 2,197 live ones. Nearly all are in one upload by Hackney that holds sites of other London
+  boroughs. Of 2,080 that we checked, 1,803 have a site we kept within 50 metres, and 154 have none within 200 metres, so some real sites are missing. Councils formed in 2023 (Cumberland, North Yorkshire, Somerset, Westmorland and Furness) are checked against the districts they replaced.
 - The same address at the same point is kept once, in its latest form.
 - Where a size is more than 400 hectares it is read as square metres.
 - The number of homes is the larger of the two figures the register gives.
@@ -61,14 +61,16 @@ Written down before any score was seen, except where it says "added after".
    end of 2017, tested on those listed in 2021 and 2022. Sites marked as permitted without a date are left out, because we cannot tell when. Two kinds of
    small model (a logistic regression and boosted trees) were compared by cross-validation on the older sites, and the better one was tested once, against one national rate and the
    council's own earlier rate. Score: the Brier score. Range: councils resampled.
+   The scores were worked out again after two corrections to the data, whole circles at the edges of the map squares and seven sites with a position in the sea or in Wales. The method and the split did not change, and nor did the order of the three.
+
    Added after that test was seen, in a check before publication: the same three methods on other splits. In the three splits by year, the sites used for fitting had their three years before the test year began. The random split has no such order, so it is the easiest of the four.
 
    | Test sites | Sites | National rate | Council's rate | Small model |
    |---|---|---|---|---|
-   | Listed in 2021 | 552 | 0.210 | 0.213 | 0.219 |
-   | Listed in 2022 | 356 | 0.233 | 0.236 | 0.221 |
-   | Listed in 2023 | 319 | 0.175 | 0.168 | 0.153 |
-   | A fifth at random, five times | 12,025 | 0.178 | 0.160 | 0.151 |
+   | Listed in 2021 | 551 | 0.209 | 0.212 | 0.229 |
+   | Listed in 2022 | 356 | 0.233 | 0.236 | 0.230 |
+   | Listed in 2023 | 318 | 0.173 | 0.166 | 0.154 |
+   | A fifth at random, five times | 12,021 | 0.178 | 0.160 | 0.152 |
 
    The model is ahead in three of the four. So the first test does not prove that nothing can be learned, and these do not prove that it can: we chose to look at them afterwards.
 2. **Are the sites that real reports consider on a register?** A helper collected 12 published sequential tests, officers' reports and appeal decisions from 12

@@ -70,6 +70,12 @@ def test_unknown_place(bad):
         tool.search(bad)
 
 
+def test_no_site_in_the_sea():
+    d = tables.sites()
+    d = d[d.council.isin(["Somerset Council", "Cumberland Council"])]
+    assert len(d) > 200 and (d.lon > -3.9).all() and (d.lat[d.council == "Somerset Council"] < 51.4).all()
+
+
 def test_wrong_questions():
     with pytest.raises(ValueError):
         tool.search("CB1 2AB", own_risk="low")

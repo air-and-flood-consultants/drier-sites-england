@@ -1,39 +1,39 @@
 {
  "register": {
-  "sites": 27300,
+  "sites": 27293,
   "councils": 304,
   "high_share": 0.289,
   "medium_share": 0.137,
   "low_share": 0.574,
-  "low_without_permission": 5794,
-  "low_with_old_permission": 7908,
+  "low_without_permission": 5793,
+  "low_with_old_permission": 7905,
   "zone3_share": 0.152,
   "surface_share": 0.175
  },
  "permission": {
-  "train_sites": 8073,
-  "test_sites": 908,
+  "train_sites": 8072,
+  "test_sites": 907,
   "test_councils": 136,
   "train_share": 0.21,
-  "test_share": 0.303,
+  "test_share": 0.302,
   "kind": "trees",
   "brier": {
-   "national": 0.2197,
-   "council": 0.224,
-   "model": 0.2271
+   "national": 0.2193,
+   "council": 0.2236,
+   "model": 0.2338
   },
   "model_vs_council": {
-   "better_by": -0.014,
+   "better_by": -0.046,
    "range": [
-    -0.218,
-    0.119
+    -0.319,
+    0.126
    ]
   },
   "model_vs_national": {
-   "better_by": -0.034,
+   "better_by": -0.066,
    "range": [
-    -0.387,
-    0.163
+    -0.497,
+    0.171
    ]
   },
   "council_vs_national": {
@@ -43,16 +43,16 @@
     0.061
    ]
   },
-  "share_in_top_quarter": 0.269,
-  "expected_in_test": 0.304,
+  "share_in_top_quarter": 0.261,
+  "expected_in_test": 0.311,
   "by_owner": {
    "private": {
-    "sites": 8132,
+    "sites": 8129,
     "got": 0.274
    },
    "public": {
-    "sites": 2411,
-    "got": 0.136
+    "sites": 2410,
+    "got": 0.137
    },
    "mixed": {
     "sites": 659,
@@ -66,28 +66,28 @@
  },
  "other_splits_added_later": {
   "listed in 2021": {
-   "sites": 552,
-   "national": 0.21,
-   "council": 0.213,
-   "model": 0.219
+   "sites": 551,
+   "national": 0.209,
+   "council": 0.212,
+   "model": 0.229
   },
   "listed in 2022": {
    "sites": 356,
    "national": 0.233,
    "council": 0.236,
-   "model": 0.221
+   "model": 0.23
   },
   "listed in 2023": {
-   "sites": 319,
-   "national": 0.175,
-   "council": 0.168,
-   "model": 0.153
+   "sites": 318,
+   "national": 0.173,
+   "council": 0.166,
+   "model": 0.154
   },
   "a fifth at random, five times": {
-   "sites": 12025,
+   "sites": 12021,
    "national": 0.178,
    "council": 0.16,
-   "model": 0.151
+   "model": 0.152
   }
  }
 }

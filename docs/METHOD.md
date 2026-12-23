@@ -63,6 +63,8 @@ The question is whether a person can walk from the site to the main dry road net
 4. **Start.** Every road that the site's circle touches, and the best of them counts. If there is none, the nearest road within 100 m of the circle. If there is none, the tool gives no answer. We do not know where a site's gate is.
 5. **The best way** is the one with the fewest metres of flooded road, then the fewest metres at river crossings, then the shortest. It is worked out twice: for Zone 3 alone, and for Zones 2 and 3 together. The tool gives the metres of both, and the place where the way first meets them.
 
+The tool also gives the length of dry road that can be reached before the water. Of the 536 sites at low risk without a dry way out, 76 have the water at the site itself, 167 are on an area with 3 km of dry road or more, and the middle value is 1.1 km. They meet the water at 433 different places. 111 have 20 m or less to cross, which is one or two steps of road and the least sure.
+
 The answers: a dry way out is mapped; crosses Zone 2; crosses Zone 3; not known, because it depends on a crossing; no answer.
 
 Surface water is not in the way out. We tested it, and by the rule set beforehand it stays out: see test 3.
@@ -114,6 +116,8 @@ Written down before any score was seen, except where it says "added after".
    The test shares its roads and its starting points with the check, which favours the check over the rivals. It says nothing about footpaths or roads missing from the map.
 
    **Surface water.** The rule was: it goes in only if it finds more cut-off sites than the site's own surface water level and flags no more sites. On floods recorded as surface water it found 17 of 35, against 7, but flagged 740 sites against 588. So it stays out. 35 sites are few.
+
+4. **What do published documents say about 60 of these sites?** Drawn at random from sites with 20 homes or more: 30 where the tool says the way out crosses a flood zone, and 30 with a dry way out although a flood zone touches the site. Two helpers, AI programs that were given the list without the tool's answers, looked for a statement on access or escape in council flood assessments, site reports and committee papers. For 57 sites the result is unclear: nothing was found, the document could not be read, or it does not speak about access. In the three with a statement the tool agrees once. In Chelmsford the council's assessment and the tool both say dry for today's 1 in 100 flood, but the assessment counts defences and says access is severely impacted with climate change. In Dover a 2010 report says there is no dry access in extreme floods, and that some street fronts have safe access; the tool says dry. In York a report says there are safe routes; the tool finds 20 m of road in Flood Zone 3. We read these three passages ourselves. Three cases cannot show how good the tool is. `results/site_check.csv` has all 60.
 
 We do not say what those reports missed. Each one had its own rules, such as a smallest size, and a site on a register may have been left out for a good reason.
 

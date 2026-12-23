@@ -22,6 +22,7 @@ def test_table_is_sound():
     assert (by["bridge"].zone3_m == 0).all() and (by["bridge"].crossing_m > 0).any()
     trouble = d[d.way_out.isin(["crosses zone 2", "crosses zone 3", "bridge"])]
     assert trouble.meets_lat.notna().all() and trouble.meets_lat.between(49.8, 55.9).all() and trouble.meets_lon.between(-6.5, 1.9).all()
+    assert trouble.dry_road_km.between(0, 10).all() and by["dry"].dry_road_km.isna().all()  # 10 km of dry road or more would be out
     # both zones hold at least as much flooded road as zone 3 alone, apart from what lies at crossings
     assert (trouble.zones_m + 1 >= trouble.zone3_m).all()
 
@@ -114,6 +115,10 @@ def test_numbers_in_the_words():
         f"{part['own_level']['found']} of {part['cut_off']} found, against {part['check']['found']}", f"{points(new['zone_3_only'])} in a hundred (range {-span(new['zone_3_only'])[0]} fewer to {span(new['zone_3_only'])[1]} more)",
         f"{metres['no crossing']['cut_off']} sites where", f"for up to 20 m of road, {p(metres['up to 20 m']['right'])} were", f"more than 100 m, {p(metres['more than 100 m']['right'])}",
     ]
+    q, hand = w["low_risk_without_a_dry_way"], json.loads((ROOT / "results/metrics.json").read_text())["site_check"]
+    assert q["sites"] == stuck and hand["sites"] == 60 and (hand["clear"], hand["same"]) == (3, 1)
+    want += [f"The {stuck} sites meet the water at {q['places_first_met']} different places", f"{q['up_to_50_m']} of the {stuck} have 50 m or less", f"And {q['island_of_3_km_or_more']} are on a dry area", f"For {hand['unclear']} we found no clear statement"]
+    assert q["most_at_one_place"] == 10  # the ten in Gloucester
     assert not [x for x in want if x not in readme]
     of = lambda x, k: p(x[k]["found"] / x["cut_off"])  # noqa: E731  (from the counts: the shares in the file are rounded already)
     ground = lambda x: of(x, f"ground_{x['best_ground']}_m")  # noqa: E731
@@ -127,6 +132,7 @@ def test_numbers_in_the_words():
     k3, k30, wet = later["dry_network_of_3_km"], later["dry_network_of_30_km"], later["crossings_counted_as_flooded"]
     want += [f"3 km ({p(k3['found_share'])}, {k3['flagged']:,}) and 30 km ({p(k30['found_share'])}, {k30['flagged']:,})", f"({p(wet['found_share'])} found, {wet['flagged']:,} flagged)"]
     want += [f"With 3 km instead of 10, {w['other_sizes_of_dry_network']['3 km']['answers_that_change']} sites", f"with 30 km also {w['other_sizes_of_dry_network']['30 km']['answers_that_change']}"]
+    want += [f"{q['water_at_the_site_itself']} have the water at the site itself, {q['island_of_3_km_or_more']} are on", f"middle value is {q['median_island_km']} km", f"at {q['places_first_met']} different places. {q['up_to_20_m']} have 20 m or less", f"For {hand['unclear']} sites the result is unclear"]
     assert not [x for x in want if x not in method]
     assert f"Of the {reg['low_risk_sites']:,} sites at low risk, {stuck} have no such way" in page and f"<b>{p(a['check']['found_share'])}</b>" in page and f"<b>{stuck}</b>" in page
 

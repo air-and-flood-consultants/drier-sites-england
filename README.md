@@ -29,7 +29,10 @@ A site can be dry and still be ringed by flooded roads. National guidance says [
 home says the site is "in Flood Zone 1 and located in a Dry Island", and the emergency planner asked for flood warnings and an evacuation plan. The officer still recommended approval. It is better to know this before paying for a report.
 
 So the tool looks for a walk from each site along mapped roads that stays out of Flood Zones 2 and 3. **Of the 15,667 sites at low risk, 536 have no such way out:** 519 have to cross Flood Zone 3, and 17 cross only Zone 2. For another 65 it
-depends on a bridge or river crossing, which we call not known. 56 have no answer, because no mapped road is near enough. For each site you get the metres of road inside the flood zones and the place where the way out first meets them. The site's own risk level stays as it was.
+depends on a bridge or river crossing, which we call not known. 56 have no answer, because no mapped road is near enough. For each site you get the metres of road inside the flood zones, the place where the way out first meets them, and how much dry road there is before that. The site's own risk level stays as it was.
+
+Look at those three before you judge a site. The 536 sites meet the water at 433 different places, so some share one: in the middle of Gloucester ten sites depend on the same 30 m or so of one street. 195 of the 536 have 50 m or less to cross. And 167 are on a dry area with 3 km of road
+or more, which can be a whole town centre. We count an area as out of the flood only from 10 km of connected dry road.
 
 **Does it find more than the site's own flood level does? Yes, but not everywhere.** We took 12,258 sites within a kilometre of a recorded river or sea flood. In 1,030 of them every road out crossed a flood that really happened. How many had each method flagged, from Flood Zone 3 alone?
 
@@ -45,6 +48,7 @@ depends on a bridge or river crossing, which we call not known. 56 have no answe
 - **In London the site's own level did as well:** 111 of 128 found, against 108.
 - **On floods that did not go into the Environment Agency's flood map** the gain is smaller and not certain: 4 in a hundred (range 4 fewer to 12 more).
 - **A dry answer is not a promise.** 155 sites where the check had counted no Zone 3 road on the way out were cut off all the same. And records are incomplete, so a flag without a recorded flood is not proof of a mistake.
+- **A check by hand settled nothing.** We drew 60 sites and looked for what councils and site reports say about access in a flood. For 57 we found no clear statement, or could not read the document. Of the other three, the tool agrees with one. Two of the three statements do not say which size of flood they mean.
 - The test uses the same roads as the check. It tests the flood maps, not whether a footpath or a private road is missing.
 
 ### Can anything say which sites will come forward?
@@ -159,6 +163,9 @@ python scripts/recorded_floods.py --raw <folder>
 ```
 ```bash
 python scripts/evaluate_ways_out.py --raw <folder>
+```
+```bash
+python scripts/site_check.py
 ```
 ```bash
 python scripts/make_map.py

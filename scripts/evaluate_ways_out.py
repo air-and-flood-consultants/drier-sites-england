@@ -102,6 +102,11 @@ def main():
     river = level(d.zone3, d.zone2)
     res["register"] = {"sites": len(d), "by_answer": count(d.index), "by_answer_at_low_risk": count(lv == 0), "low_risk_sites": int((lv == 0).sum()),
                        "by_answer_at_low_river_and_sea_risk": count(river == 0), "low_river_and_sea_risk_sites": int((river == 0).sum()), "median_zone3_m": float(d.zone3_m[d.zone3_m > 0].median())}
+    q = d[(lv == 0) & d.way_out.isin(["crosses zone 2", "crosses zone 3"])]
+    place = q.groupby(["meets_lat", "meets_lon"]).size()
+    res["low_risk_without_a_dry_way"] = {"sites": len(q), "places_first_met": len(place), "sites_that_share_a_place": int(place[place > 1].sum()), "most_at_one_place": int(place.max()),
+                                         "up_to_20_m": int((q.zones_m <= 20).sum()), "up_to_50_m": int((q.zones_m <= 50).sum()), "water_at_the_site_itself": int((q.dry_road_km == 0).sum()), "island_of_3_km_or_more": int((q.dry_road_km >= 3).sum()), "median_island_km": round(float(q.dry_road_km.median()), 1)}
+    print(res["low_risk_without_a_dry_way"], place.sort_values(ascending=False).head(8), flush=True)
     res["other_sizes_of_dry_network"], sizes = {}, {}
     for km in (3, 30):
         sizes[km] = w.best(w.Network(r, w.river_kinds(r, (1,)), km), start)

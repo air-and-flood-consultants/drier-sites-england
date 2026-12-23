@@ -37,6 +37,7 @@ def test_on_the_main_dry_network():
 def test_a_dry_island_has_to_cross():
     net, at = network([BIG, (2, 3, [W] * 7), (3, 4, [D] * 20)])
     a = leave(net, at[2] + 10)
+    assert a.around == 200  # the island has 200 m of dry road
     assert a.flooded == 70 and a.unknown == 0 and a.meets == at[1] + 6  # it meets the water at the far end of road 2 to 3
 
 

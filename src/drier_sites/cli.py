@@ -14,7 +14,7 @@ from .tool import MEANING, NotFound, council, row_note, search
 def _flat(s, decision="", reasons=""):
     w = s["way_out"]
     at = w["first_met"] or {}
-    way = {"way_out": w["answer"], **{f"way_out_{k}": w[k] for k in ("road_in_flood_zone_3_m", "road_in_flood_zones_2_and_3_m", "not_known_at_river_crossings_m")}, **{f"way_out_first_met_{k}": at.get(k) for k in ("lat", "lon", "road")}}
+    way = {"way_out": w["answer"], **{f"way_out_{k}": w[k] for k in ("road_in_flood_zone_3_m", "road_in_flood_zones_2_and_3_m", "not_known_at_river_crossings_m")}, **{f"way_out_first_met_{k}": at.get(k) for k in ("lat", "lon", "road")}, "way_out_dry_road_before_that_km": w["dry_road_before_that_km"]}
     return {**{k: v for k, v in s.items() if k not in ("share_of_site", "way_out")}, **s.get("share_of_site", {}), **way, "result": decision, "reasons": reasons}
 
 
@@ -29,7 +29,8 @@ def _way(s):
     if at is None:
         return t
     m = ", ".join(f"about {max(10, int(v / 10 + 0.5) * 10):,} m {k}" for v, k in ((z3 or both, "of road in the flood zones"), (soft, "at a crossing")) if v)  # a step is about 10 m
-    return f"{t}{f' ({m})' if m else ''}, first at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "")
+    dry = w["dry_road_before_that_km"]
+    return f"{t}{f' ({m})' if m else ''}, first at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "") + (f", after an area with {dry} km of dry road" if dry else ", at the site itself")
 
 
 def _write(path, rows, note=None):

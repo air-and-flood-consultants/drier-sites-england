@@ -118,6 +118,17 @@
    "low_river_and_sea_risk_sites": 22600,
    "median_zone3_m": 114.0
   },
+  "low_risk_without_a_dry_way": {
+   "sites": 536,
+   "places_first_met": 433,
+   "sites_that_share_a_place": 164,
+   "most_at_one_place": 10,
+   "up_to_20_m": 111,
+   "up_to_50_m": 195,
+   "water_at_the_site_itself": 76,
+   "island_of_3_km_or_more": 167,
+   "median_island_km": 1.1
+  },
   "other_sizes_of_dry_network": {
    "3 km": {
     "dry": 23367,
@@ -1103,6 +1114,20 @@
      }
     }
    }
+  }
+ },
+ "site_check": {
+  "sites": 60,
+  "unclear": 57,
+  "clear": 3,
+  "same": 1,
+  "flagged": {
+   "clear": 1,
+   "same": 0
+  },
+  "not_flagged": {
+   "clear": 2,
+   "same": 1
   }
  }
 }

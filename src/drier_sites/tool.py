@@ -106,9 +106,10 @@ def way_out(r) -> dict:
     """The walking way out of one site: the answer in words, the metres of road it has to cross, and where it first meets them."""
     m = lambda v: None if pd.isna(v) else int(v)  # noqa: E731
     kind = r.way_out if isinstance(r.way_out, str) else "no answer"
-    out = {"answer": WAYS[kind], "road_in_flood_zone_3_m": m(r.zone3_m), "road_in_flood_zones_2_and_3_m": m(r.zones_m), "not_known_at_river_crossings_m": m(r.crossing_m), "first_met": None}
+    out = {"answer": WAYS[kind], "road_in_flood_zone_3_m": m(r.zone3_m), "road_in_flood_zones_2_and_3_m": m(r.zones_m), "not_known_at_river_crossings_m": m(r.crossing_m), "first_met": None, "dry_road_before_that_km": None}
     if kind != "no answer" and not pd.isna(r.meets_lat):
         out["first_met"] = {"lat": float(r.meets_lat), "lon": float(r.meets_lon), "road": r.meets_road if isinstance(r.meets_road, str) else None}
+        out["dry_road_before_that_km"] = float(r.dry_road_km)
     return out
 
 

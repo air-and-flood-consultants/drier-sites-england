@@ -157,6 +157,7 @@ class Network:
         dry = self.k == DRY
         _, comp = connected_components(coo_matrix((np.ones(dry.sum(), np.int8), (a[dry], b[dry])), (n, n)), directed=False)
         total = np.bincount(comp[a[dry]], self.length[dry], comp.max() + 1)
+        self.around = np.where(dry, total[comp[a]], 0)  # metres of dry road that hang together with each dry piece
         big = np.zeros(n, bool)
         big[a[dry]] = big[b[dry]] = True
         big &= total[comp] >= out_km * 1000
@@ -226,8 +227,8 @@ def starts(r: dict, d: pd.DataFrame):
 
 
 def best(net: Network, start: list) -> pd.DataFrame:
-    """For every site, from its best starting step: metres of each class on the way out, and the step where the trouble begins."""
-    rows = np.full((len(start), 4), np.nan)
+    """For every site, from its best starting step: metres of each class on the way out, the step where the trouble begins, and the metres of dry road around the start."""
+    rows = np.full((len(start), 5), np.nan)
     size = np.array([len(s) for s in start])
     if size.sum():
         i, site = np.concatenate(start).astype(int), np.repeat(np.arange(len(start)), size)
@@ -237,7 +238,8 @@ def best(net: Network, start: list) -> pd.DataFrame:
         for s, j, c, e in zip(site[o], i[o], cost[o], end[o]):
             if np.isfinite(c):
                 rows[s, :3], rows[s, 3] = net.walk(j, e)
-    return pd.DataFrame(rows, columns=["dry", "unknown", "flooded", "meets"])
+                rows[s, 4] = net.around[net.piece[j]]
+    return pd.DataFrame(rows, columns=["dry", "unknown", "flooded", "meets", "around"])
 
 
 def river_kinds(r: dict, zones=(1, 2)):
@@ -282,6 +284,7 @@ def main():
     lon, lat = Transformer.from_crs(27700, 4326, always_xy=True).transform(r["x"][at].astype(float), r["y"][at].astype(float))
     ok = at >= 0
     out["meets_lat"], out["meets_lon"] = np.where(ok, np.round(lat, 5), np.nan), np.where(ok, np.round(lon, 5), np.nan)
+    out["dry_road_km"] = np.where(ok, (tell.around / 1000).round(1), np.nan)  # the island: how much dry road there is before the water
     out["meets_road"] = np.where(ok, r["label"][r["link"][at]], "")
     for c in ("zone3_m", "zones_m", "crossing_m", "road_gap_m"):
         out[c] = out[c].round().astype("Int64")

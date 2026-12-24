@@ -32,6 +32,22 @@ def test_page_and_tool_agree(tmp_path):
         assert sorted(same) == sorted(s["register_reference"] or "" for s in r["same_level_compare_by_hand"])
 
 
+def test_page_knows_where_england_ends():
+    data = page_data()
+    assert data["outside"] == tool.OUTSIDE and data["england"] == [r.tolist() for r in tables.england()]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_page_and_tool_agree_on_england(tmp_path):
+    t = (ROOT / "docs/index.html").read_text()
+    (tmp_path / "e.json").write_text(json.dumps(page_data()["england"]))
+    at = [(49.9 + i * 0.31, -6.4 + j * 0.43) for i in range(20) for j in range(20)]
+    code = t[t.index("const inEngland="):t.index("let abroad=")]
+    (tmp_path / "x.js").write_text(f"const DATA={{england:require({json.dumps(str(tmp_path / 'e.json'))})}};{code};console.log(JSON.stringify({json.dumps(at)}.map(p=>inEngland(p[0],p[1]))))")
+    got = json.loads(subprocess.run(["node", str(tmp_path / "x.js")], capture_output=True, text=True, check=True).stdout)
+    assert got == [tool.in_england(*p) for p in at] and 50 < sum(got) < 350
+
+
 def test_readme_numbers():
     m, text = json.loads((ROOT / "results/metrics.json").read_text()), (ROOT / "README.md").read_text()
     a, d = tables.about()["reports"], tables.sites()
@@ -54,6 +70,12 @@ def test_report_counts():
     whole = r[r.whole_list_read == "yes"]
     assert (a["read"], a["reports"], a["sites"], a["on_register"], a["accepted"]) == (len(r), len(whole), whole.entries_read.sum(), whole.on_a_register.sum(), whole.accepted.sum())
     assert len(m) == a["on_register"] and set(m.report) <= set(whole.report_id) and r.entries_read[r.whole_list_read == "no"].isna().all()
+
+
+def test_map_label_wraps():
+    """Leaflet keeps a label on one line, and the way out is too long for that: it ran off the map."""
+    t = (ROOT / "docs/index.html").read_text()
+    assert t.index("leaflet.css") < t.index(".leaflet-tooltip{white-space:normal;width:max-content;max-width:")
 
 
 def test_page_warns_above_the_list():

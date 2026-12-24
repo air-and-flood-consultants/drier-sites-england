@@ -87,6 +87,37 @@ def test_wrong_questions():
         tool.council("Cheshire")
 
 
+def test_every_council_can_be_chosen_by_its_name():
+    known = sorted(tables.sites().council.dropna().unique())
+    assert len(known) > 300 and tool._councils(known) == known
+    assert tool._councils([k.upper() for k in known]) == known and tool._councils([f" {k.lower()} " for k in known]) == known
+    short = {"York": "City of York Council", "Somerset": "Somerset Council", "North Somerset": "North Somerset Council", "City of London": "City of London Corporation", "Wyre": "Wyre Borough Council", "New Forest": "New Forest District Council"}
+    assert {k: tool._councils([k])[0] for k in short} == short
+    assert tool.council("Somerset Council")["council"] == "Somerset Council"
+    assert set(c["council"] for c in tool.search(councils=["City of York Council"])["candidates"]) == {"City of York Council"}
+    for wide in ("London", "Cheshire"):
+        with pytest.raises(tool.NotFound, match="several"):
+            tool._councils([wide])
+    for none in ("", "council", "the"):
+        with pytest.raises(tool.NotFound, match="No council"):
+            tool._councils([none])
+
+
+def test_a_point_outside_england_says_so(tmp_path, capsys):
+    s, p = tables.sites(), tables.sectors()
+    assert all(tool.in_england(*x) for x in zip(s.lat, s.lon)) and all(tool.in_england(*x) for x in zip(p.lat, p.lon))
+    for name, at in {"Cardiff": (51.48, -3.18), "Chepstow": (51.642, -2.675), "Wrexham": (53.046, -2.993), "Eyemouth": (55.871, -2.090), "the North Sea": (54.0, 1.0), "the Irish Sea": (54.0, -4.0)}.items():
+        assert not tool.in_england(*at), name
+    for name, at in {"Berwick": (55.769, -2.005), "Carlisle": (54.895, -2.934), "Chester": (53.19, -2.89), "Ryde": (50.73, -1.16), "St Mary's, Scilly": (49.915, -6.31), "Lowestoft": (52.48, 1.75), "Kielder": (55.234, -2.58)}.items():
+        assert tool.in_england(*at), name
+    f = tmp_path / "x.csv"
+    assert cli.main(["search", "51.48, -3.18", "--csv", str(f)]) == 0
+    assert tool.OUTSIDE in capsys.readouterr().out and next(csv.DictReader(f.open(encoding="utf-8-sig")))["note"].startswith(tool.OUTSIDE)
+    assert tool.search("51.642, -2.675", 15)["register_sites_in_the_area"] > 0  # a circle around Chepstow reaches into England
+    assert tool.search("51.642, -2.675", 15)["area_of_search"]["outside_england"] == tool.OUTSIDE
+    assert tool.search("CB1 2AB", 2)["area_of_search"]["outside_england"] is None and tool.search(councils=["Bexley"])["area_of_search"]["outside_england"] is None
+
+
 def test_never_called_available():
     note = tool.search("CB1 2AB")["note"]
     assert "not sites found to be reasonably available" in note

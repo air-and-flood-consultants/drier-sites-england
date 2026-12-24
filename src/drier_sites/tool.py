@@ -46,6 +46,9 @@ WAY_NOTE = (
 )
 
 
+OUTSIDE = "This point is not in England: it is in Wales or Scotland, or out at sea. The registers and flood maps here cover England only, so only sites in England can be listed, and finding none says nothing about the place."
+
+
 class NotFound(ValueError):
     """No such place or council."""
 
@@ -90,17 +93,34 @@ def _km(lat, lon, d):
     return 6371 * np.hypot(x, np.radians(d.lat.to_numpy() - lat))
 
 
+def in_england(lat: float, lon: float) -> bool:
+    """Whether a point is in England, to within a few hundred metres of the coast and the border."""
+    y, x, y2, x2 = tables.england_edges()
+    k = np.flatnonzero((y > lat) != (y2 > lat))
+    return bool((lon < x[k] + (lat - y[k]) * (x2[k] - x[k]) / (y2[k] - y[k])).sum() % 2)  # an odd number of edges to the east
+
+
+def _words(name):
+    """The words of a council's name that tell it from others."""
+    return [w for w in re.split(r"\W+", name.lower()) if w not in ("", "council", "borough", "city", "district", "of", "london", "the", "and", "royal", "metropolitan", "county")]
+
+
 def _councils(names):
-    """Exact names of councils from what the user typed."""
-    known = tables.sites().council.dropna().unique()
+    """Exact names of councils from what the user typed: the full name first, then the one council with just these words, then the one that has them among others."""
+    known = sorted(tables.sites().council.dropna().unique())
     out = []
     for n in names:
-        words = [w for w in re.split(r"\W+", n.lower()) if w not in ("", "council", "borough", "city", "district", "of", "london", "the", "and", "royal", "metropolitan", "county")]
-        hit = [k for k in known if words and all(w in re.split(r"\W+", k.lower()) for w in words)]
+        typed, words = " ".join(n.lower().split()), _words(n)
+        hit = [k for k in known if k.lower() == typed] or [k for k in known if words and all(w in re.split(r"\W+", k.lower()) for w in words)]
+        if typed not in ("", "council") and not words:  # "City of London" has none but common words
+            hit = hit or [k for k in known if k.lower().startswith(typed + " ")]
+        if len(hit) > 1:
+            just = [k for k in hit if sorted(_words(k)) == sorted(words)]
+            hit = just if len(just) == 1 else hit
         if not hit:
             raise NotFound(f"No council called {n!r} has a register in the national data.")
         if len(hit) > 1:
-            raise NotFound(f"{n!r} fits several councils: {'; '.join(sorted(hit)[:8])}. Give the full name.")
+            raise NotFound(f"{n!r} fits several councils: {'; '.join(hit[:8])}. Give the full name.")
         out.append(hit[0])
     return out
 
@@ -168,9 +188,10 @@ def search(place: str | None = None, km: float = 5.0, councils: list[str] | None
     d = tables.sites()
     if councils:
         d = d[d.council.isin(_councils(councils))]
-    centre = None
+    centre = outside = None
     if place is not None:
         lat, lon = locate(place)
+        outside = None if in_england(lat, lon) else OUTSIDE
         centre = {"lat": lat, "lon": lon, "exact": place.strip()[:1] in "-0123456789"}  # a postcode is read as the middle of its sector
         d = d.assign(km=_km(lat, lon, d))
         d = d[d.km <= km]
@@ -193,7 +214,7 @@ def search(place: str | None = None, km: float = 5.0, councils: list[str] | None
     little = d[(d.level < own) & small]
     unknown = ~(good.homes > 0)
     return {
-        "area_of_search": {"place": place, "km": km if place is not None else None, "centre": centre, "councils": sorted(d.council.dropna().unique()) if councils else None},
+        "area_of_search": {"place": place, "km": km if place is not None else None, "centre": centre, "councils": sorted(d.council.dropna().unique()) if councils else None, "outside_england": outside},
         "asked": {"homes": homes, "own_risk": own_risk, "min_hectares": min_hectares, "share_of_a_site_that_may_be_at_risk": limit},
         "register_sites_in_the_area": len(d), "candidates_found": len(good), "of_which_without_a_number_of_homes": int(unknown.sum()), "candidates_by_way_out": _count_ways(good),
         "candidates": [_site(r, int(r.level), limit) for _, r in good.head(most).iterrows()],

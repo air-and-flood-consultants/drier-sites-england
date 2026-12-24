@@ -33,6 +33,7 @@ depends on a bridge or river crossing, which we call not known. For 3, all in Be
 
 **That count rests on a choice of ours.** We call a walk "out" when it reaches 10 km or more of dry road that hangs together. With 3 km, 382 low risk sites have no dry way out. With 30 km it is 699, and with 100 km 977. So 698 low risk sites have an answer of their own: a dry way, but only within a patch of 10 to 100 km of dry road.
 For 430 of them every way on crosses a flood zone, and for the other 268 it depends on a river crossing. Barmby on the Marsh in East Yorkshire is such a place: about 10 km of dry road, and flood zone on every road that leads away from it.
+The count for one council moves too. In Runnymede 22 of 97 low risk sites have no dry way out: 19 with 3 km, and 28 with 100 km. In Somerset it is 22 of 105: 13 with 3 km, and 25 with 100 km.
 
 For each site you get the least road in Flood Zones 2 and 3 that any way out has to cross, how much of it is in Zone 3 at least, the place where the way out first meets either zone, and how much dry road there is before that. The site's own risk level stays as it was.
 
@@ -136,6 +137,7 @@ If you know of one, please open an issue and we will link to it.
 - **Three levels cannot rank sites within a level.** The guidance looks for the lowest risk within high risk areas too. Sites at the same level as yours are listed apart, for you to compare.
 - **Some sites give no number of homes.** They are kept as candidates and counted. Check them first.
 - **2,197 live entries are left out** because they lie outside the council that filed them. Nearly all are in one upload by Hackney that holds other boroughs' sites. Most of these are under the right council as well, but not all.
+- **England only.** For a point in Wales, in Scotland or out at sea the tool says that the place is not covered, and lists only sites in England.
 - **Registers give a point, not a boundary.** Risk is for a circle as large as the site. For a long or crooked site the true share can differ a lot.
 - **The way out does not show safe access for a planning application.** That needs flood depths, speeds and a professional. It covers walking, rivers and the sea. It leaves out driving, footpaths, surface water and climate change.
 - **It starts from a road at the edge of the site.** Any mapped road that the site's circle touches can be the start, and the best one counts. We do not know where the gate is, or if the ground between is dry.
@@ -163,6 +165,9 @@ python scripts/build_data.py --raw <folder>
 ```
 ```bash
 python scripts/fetch_ways_out.py --raw <folder>
+```
+```bash
+python scripts/england.py --raw <folder>
 ```
 ```bash
 python scripts/ways_out.py --raw <folder>

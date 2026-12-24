@@ -191,6 +191,26 @@
     "low_risk_not_known_at_the_border": 4
    }
   },
+  "example_councils": {
+   "Runnymede Borough Council": {
+    "low_risk_sites": 97,
+    "low_risk_without_a_dry_way": {
+     "3 km": 19,
+     "10 km": 22,
+     "30 km": 28,
+     "100 km": 28
+    }
+   },
+   "Somerset Council": {
+    "low_risk_sites": 105,
+    "low_risk_without_a_dry_way": {
+     "3 km": 13,
+     "10 km": 22,
+     "30 km": 23,
+     "100 km": 25
+    }
+   }
+  },
   "start_from_the_nearest_road_only": {
    "dry": 22423,
    "crosses zone 3": 4269,

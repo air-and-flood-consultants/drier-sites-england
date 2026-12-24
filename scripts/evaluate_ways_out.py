@@ -20,7 +20,8 @@ from drier_sites.tool import level
 ROOT = Path(__file__).resolve().parents[1]
 AROUND = (100, 250, 500)  # metres of ground around the site, for the rival without roads
 BLOCK = 20_000  # the range comes from drawing whole squares of 20 km again
-DRY, NO_WAY = ["dry", "dry patch"], ["crosses zone 2", "crosses zone 3"]
+EXAMPLES = ("Runnymede Borough Council", "Somerset Council")
+DRY, NO_WAY =["dry", "dry patch"], ["crosses zone 2", "crosses zone 3"]
 
 
 def ground(d: pd.DataFrame, folder: Path, classes=(1,), name="zone") -> pd.DataFrame:
@@ -133,6 +134,10 @@ def main():
         raise SystemExit("data/ways_out.csv.gz is not from these roads and maps. Run scripts/ways_out.py again.")
     told = lambda a: pd.Series(a).value_counts().to_dict() | {"answers_that_change": int((a != plain).sum()), "low_risk_without_a_dry_way": int(np.isin(a[lv == 0], NO_WAY).sum()), "low_risk_not_known": int((a[lv == 0] == "bridge").sum()), "low_risk_not_known_at_the_border": int((a[lv == 0] == "border").sum())}  # noqa: E731
     res["other_sizes_of_dry_network"] = {f"{km} km": told(settled[km]) for km in (3, 30, 100)}
+    # the same range for the two councils that are shown as examples
+    res["example_councils"] = {k: {"low_risk_sites": int(q.sum()), "low_risk_without_a_dry_way": {f"{km} km": int(np.isin(settled[km][q], NO_WAY).sum()) for km in (3, w.OUT_KM, 30, 100)}}
+                               for k, q in ((k, (lv == 0) & (d.council == k).to_numpy()) for k in EXAMPLES)}
+    print(res["example_councils"], flush=True)
     res["start_from_the_nearest_road_only"] = told(settled["nearest"])
     print(res["other_sizes_of_dry_network"], "nearest", res["start_from_the_nearest_road_only"], flush=True)
     surface = got[1]["surface"].mask((got[0]["surface"] > 0) & (got[1]["surface"] == 0))

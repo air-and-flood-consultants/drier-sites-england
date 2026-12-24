@@ -12,7 +12,7 @@ attribution. None needs an account or a key.
 | [OS Open Roads](https://www.ordnancesurvey.co.uk/products/os-open-roads), October 2026 | Ordnance Survey | Open Government Licence v3.0 | the walking way out of each site |
 | [OS Open Rivers](https://www.ordnancesurvey.co.uk/products/os-open-rivers), October 2026 | Ordnance Survey | Open Government Licence v3.0 | where a road crosses a river, so that a bridge is "not known" |
 | [Recorded Flood Outlines](https://environment.data.gov.uk/dataset/8c75e700-d465-11e4-8b5b-f0def148f590), 23 December 2026 | Environment Agency | Open Government Licence v3.0 | testing the way out against real floods. No outline is in the tables |
-| [Country outlines](https://geoportal.statistics.gov.uk/), December 2023 | Office for National Statistics | Open Government Licence v3.0 | telling which roads are in Wales and Scotland, where these flood maps stop |
+| [Country outlines](https://geoportal.statistics.gov.uk/), December 2023 | Office for National Statistics | Open Government Licence v3.0 | telling which roads are in Wales and Scotland, where these flood maps stop, and which points are outside England. A simpler outline of England is in `data/england.json` |
 | [Code-Point Open](https://www.ordnancesurvey.co.uk/products/code-point-open), November 2026 | Ordnance Survey | Open Government Licence v3.0 | finding a postcode. Only the middle of each postcode sector is kept |
 
 `results/reports.csv` lists the twelve published planning documents we read, with a link to each, and `results/report_matches.csv` the sites in them that are also on a register. The documents belong to their
@@ -37,7 +37,7 @@ planning/flood/                  written by scripts/fetch_flood_maps.py, about 2
 planning/planning_authorities.json   fetched by scripts/build_data.py the first time it runs
 planning/open_roads.zip          these five are written by scripts/fetch_ways_out.py: OS Open Roads,
 planning/open_rivers.zip         OS Open Rivers,
-planning/countries.json          the outlines of Wales and Scotland,
+planning/countries.json          the outlines of England, Wales and Scotland,
 planning/recorded_floods/        the recorded floods,
 planning/flood/                  and more squares of flood map, so that every site has 5 km of map around it
 ```

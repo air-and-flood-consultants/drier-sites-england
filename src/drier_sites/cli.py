@@ -93,15 +93,18 @@ def main(argv=None) -> int:
     except (NotFound, ValueError) as e:
         print(e, file=sys.stderr)
         return 2
+    outside = r["area_of_search"]["outside_england"] if a.cmd == "search" else None
     if a.csv:
         if a.cmd == "search":
-            _write(a.csv, [_flat(x, "candidate") for x in r["candidates"]] + [_flat(x, "same level: compare") for x in r["same_level_compare_by_hand"]] + [_flat({k: v for k, v in x.items() if k != "reasons"}, "ruled out", "; ".join(x["reasons"])) for x in r["ruled_out"]], row_note(a.limit))
+            _write(a.csv, [_flat(x, "candidate") for x in r["candidates"]] + [_flat(x, "same level: compare") for x in r["same_level_compare_by_hand"]] + [_flat({k: v for k, v in x.items() if k != "reasons"}, "ruled out", "; ".join(x["reasons"])) for x in r["ruled_out"]], (outside + " " if outside else "") + row_note(a.limit))
         else:
             _write(a.csv, [_flat(x) for x in r["sites"]], row_note(a.limit))
     if a.json:
         print(json.dumps(r, indent=2, ensure_ascii=False))
         return 0
     if a.cmd == "search":
+        if outside:
+            print(outside)
         if a.place and not r["area_of_search"]["centre"]["exact"]:
             print("The postcode is read as the middle of its sector. For an exact start give a latitude and longitude.")
         k, n = r["of_which_without_a_number_of_homes"], r["candidates_found"]

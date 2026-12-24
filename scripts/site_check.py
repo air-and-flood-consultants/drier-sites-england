@@ -3,8 +3,9 @@
     python scripts/site_check.py --draw <file>     writes the 60 sites in mixed order, without the tool's answer
     python scripts/site_check.py                   compares results/site_check.csv with the tool
 
-Drawn at random from sites with 20 homes or more, because small ones rarely have a published report: 30 that the tool says have to cross a flood
-zone, and 30 with a dry way out although Zone 2 or 3 lies on the site or at the road (the others would be too easy).
+Drawn at random from sites with 20 homes or more, because small ones rarely have a published report: 30 that had to cross a flood zone by the tool's
+answers when they were drawn, and 30 with a dry way out although Zone 2 or 3 lies on the site (the others would be too easy). A few answers have changed
+since, so --draw gives other sites now. The 60 that were checked are in results/site_check.csv.
 """
 
 from __future__ import annotations

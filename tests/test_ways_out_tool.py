@@ -202,6 +202,11 @@ def test_numbers_in_the_words():
     ahead = ", ".join(f"{k.split(' City')[0].split(' District')[0].split(' Council')[0]} ({v[2]} of {v[0]} found, against {v[1]})" for k, v in ((k, councils["own_level_ahead"][k]) for k in ("Norwich City Council", "West Lindsey District Council", "Wiltshire Council")))
     assert pl["sites"] == low["dry patch"] == int(((d.way_out == "dry patch") & (lv == 0)).sum()) == pl["further_only_through_a_flood_zone"] + pl["further_depends_on_a_crossing"]
     want += [f"With 3 km, {n3} low risk sites have no dry way out. With 30 km it is {n30}, and with 100 km {n100}. So {pl['sites']} low risk sites", f"For {pl['further_only_through_a_flood_zone']} of them every way on crosses a flood zone, and for the other {pl['further_depends_on_a_crossing']} it"]
+    for (name, x), start in zip(w["example_councils"].items(), ("In Runnymede {} of {} low risk sites have no dry way out", "In Somerset it is {} of {}")):
+        k = x["low_risk_without_a_dry_way"]
+        here = (lv == 0) & (d.council == name)
+        assert (x["low_risk_sites"], k["10 km"]) == (int(here.sum()), int((here & d.way_out.isin(["crosses zone 2", "crosses zone 3"])).sum()))
+        want.append(start.format(k["10 km"], x["low_risk_sites"]) + f": {k['3 km']} with 3 km, and {k['100 km']} with 100 km.")
     want += [f"goes from {n3} to {n100} if", f"{own['zone_3_on_more_than_half']} sites have a dry way out from a road at their edge", f"counted, {stuck} would be {near['low_risk_without_a_dry_way']}", f"range {-lo} fewer to {hi} more), so it", f"flags {later['any_zone_3_on_the_site']['flagged']:,} sites to the check's {a['check']['flagged']:,}"]
     want += [ahead, f"Of {councils['councils']} councils with five or more cut-off sites, the check found more in {councils['check_found_more']} and the site's own level in {councils['own_level_found_more']}", f"own level found {lost['sites']} cut-off sites that the check had missed. In {lost['site_itself_in_the_flood']} of them"]
     ten = d[(d.meets_lat == 51.86394) & (lv == 0)]
@@ -235,6 +240,14 @@ def test_numbers_in_the_words():
     assert f"Of the {reg['low_risk_sites']:,} sites at low risk, {stuck} have no such way" in page and f"<b>{p(a['check']['found_share'])}</b>" in page and f"<b>{stuck}</b>" in page
     assert f"for {len(edge)} sites a way out may go over it, so their answer is not known" in page
     assert f"With 3 km, {n3} sites have no dry way out, and with 100 km {n100}. So {pl['sites']} low risk sites" in page and f"at all ({later['any_zone_3_on_the_site']['flagged']:,} sites flagged)" in page
+
+
+def test_the_sixty_sites_as_they_are_today():
+    ids = [int(x["entity"]) for x in csv.DictReader((ROOT / "results/site_check.csv").open(encoding="utf-8"))]
+    d = tables.sites()
+    n = d.way_out[d.entity.isin(ids)].value_counts()
+    assert len(set(ids)) == 60 == n.sum() and (n["dry"], n["dry patch"], n["border"]) == (29, 1, 1)
+    assert f"it is {n['crosses zone 2'] + n['crosses zone 3']} and {n['dry']}, one dry patch and one not known at the border" in (ROOT / "docs/METHOD.md").read_text()
 
 
 def test_surface_water_stays_out_by_the_rule():

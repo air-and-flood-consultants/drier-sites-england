@@ -9,6 +9,7 @@ For each site the program finds the way out with the fewest metres of flooded ro
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import zipfile
 from pathlib import Path
@@ -28,6 +29,7 @@ from fetch_ways_out import squares
 ROOT = Path(__file__).resolve().parents[1]
 SIDE, PIXEL, STEP = 20_000, 10, 10
 OUT_KM = 10  # connected dry road, in total, that counts as out
+PATCH_KM = 100  # a dry way that only leads to a smaller network than this is told apart: "dry patch"
 CROSSING = {"tidalRiver": 100}  # metres either side of a river crossing that are "not known"; 30 for all others
 NOT_ENGLAND = ("NA", "NB", "NC", "ND", "NF", "NG", "NH", "NJ", "NK", "NL", "NM", "NN", "NO", "NR", "NS", "NW", "SH", "SM", "SN", "SR")
 NEAR_ROAD = 100  # a site further than this from every road gets no answer
@@ -158,9 +160,20 @@ class Network:
         _, comp = connected_components(coo_matrix((np.ones(dry.sum(), np.int8), (a[dry], b[dry])), (n, n)), directed=False)
         total = np.bincount(comp[a[dry]], self.length[dry], comp.max() + 1)
         self.around = np.where(dry, total[comp[a]], 0)  # metres of dry road that hang together with each dry piece
-        big = np.zeros(n, bool)
-        big[a[dry]] = big[b[dry]] = True
-        big &= total[comp] >= out_km * 1000
+        self.joints, self.size = (a, b, dry), np.zeros(n)  # size: metres of dry road that hang together with each point
+        self.size[a[dry]] = self.size[b[dry]] = 1
+        self.size *= total[comp]
+        self._ways(out_km)
+
+    def at(self, out_km: float) -> Network:
+        """The same roads with another size of dry network that counts as out."""
+        other = copy.copy(self)
+        other._ways(out_km)
+        return other
+
+    def _ways(self, out_km: float):
+        a, b, dry = self.joints
+        big = self.size >= max(out_km * 1000, 1e-9)
         # every junction on the main dry network becomes one point, number 0
         number = np.where(big, 0, np.cumsum(~big))
         self.a, self.b, self.main = number[a], number[b], dry & big[a]
@@ -226,6 +239,12 @@ def starts(r: dict, d: pd.DataFrame):
     return out, np.maximum(away - radius, 0)
 
 
+def nearest_only(r: dict, d: pd.DataFrame, start: list) -> list:
+    """Of the steps each site can start from, only the one nearest to its point. Used to see how much the choice of start matters."""
+    x, y = d.e.to_numpy(float), d.n.to_numpy(float)
+    return [s if len(s) < 2 else s[[np.argmin(np.hypot(r["x"][s] - x[i], r["y"][s] - y[i]))]] for i, s in enumerate(start)]
+
+
 def best(net: Network, start: list) -> pd.DataFrame:
     """For every site, from its best starting step: metres of each class on the way out, the step where the trouble begins, and the metres of dry road around the start."""
     rows = np.full((len(start), 5), np.nan)
@@ -253,11 +272,14 @@ def surface_kinds(r: dict, classes=(1, 2)):
     return np.where(r["surface"] == NO_MAP, NO_MAP, np.where(wet, np.where(r["crossing"], UNKNOWN, WET), DRY)).astype(np.uint8)
 
 
-def answer(z3: pd.DataFrame, z23: pd.DataFrame) -> np.ndarray:
-    """One word for each site. See WAYS in src/drier_sites/tool.py."""
-    return np.select(
-        [z23.flooded.isna() | z3.flooded.isna(), z3.flooded > 0, z3.unknown > 0, z23.flooded > 0, z23.unknown > 0],
-        ["no answer", "crosses zone 3", "bridge", "crosses zone 2", "bridge"], "dry")
+def answer(z3: pd.DataFrame, z23: pd.DataFrame, far: pd.DataFrame | None = None) -> np.ndarray:
+    """One word for each site. See WAYS in src/drier_sites/tool.py. ``far``: the ways to a dry network of PATCH_KM, to tell the patches apart."""
+    way = np.select(
+        [z23.flooded.isna() | z3.flooded.isna(), z3.flooded > 0, z23.flooded > 0, z23.unknown > 0],
+        ["no answer", "crosses zone 3", "crosses zone 2", "bridge"], "dry").astype(object)
+    if far is not None:
+        way[(way == "dry") & ~((far.flooded == 0) & (far.unknown == 0)).to_numpy()] = "dry patch"
+    return way
 
 
 def main():
@@ -275,18 +297,24 @@ def main():
     print(f"{len(r['x']):,} steps of road", flush=True)
     start, gap = starts(r, d)
     print("starts found", flush=True)
-    z3, z23 = best(Network(r, river_kinds(r, (1,))), start), best(Network(r, river_kinds(r)), start)
-    way = answer(z3, z23)
-    # the trouble is told for zone 3 where the way out crosses it, otherwise for both zones together
-    tell = z23.mask(pd.Series(np.isin(way, ["crosses zone 3", "bridge"]) & (z3.flooded + z3.unknown > 0)), z3)
-    out = pd.DataFrame({"entity": d.entity, "way_out": way, "zone3_m": z3.flooded, "zones_m": z23.flooded, "crossing_m": tell.unknown, "road_gap_m": gap})
-    at = tell.meets.fillna(-1).astype(int).to_numpy()
+    z3 = best(Network(r, river_kinds(r, (1,))), start)
+    print("zone 3 done", flush=True)
+    net = Network(r, river_kinds(r))
+    z23, far = best(net, start), best(net.at(PATCH_KM), start)
+    way = answer(z3, z23, far)
+    # place, crossings and dry road before the water are for both zones together: a road in Zone 2 is not dry
+    out = pd.DataFrame({"entity": d.entity, "way_out": way, "zone3_m": z3.flooded, "zones_m": z23.flooded, "crossing_m": z23.unknown, "zone3_crossing_m": z3.unknown, "road_gap_m": gap})
+    at = z23.meets.fillna(-1).astype(int).to_numpy()
     lon, lat = Transformer.from_crs(27700, 4326, always_xy=True).transform(r["x"][at].astype(float), r["y"][at].astype(float))
     ok = at >= 0
     out["meets_lat"], out["meets_lon"] = np.where(ok, np.round(lat, 5), np.nan), np.where(ok, np.round(lon, 5), np.nan)
-    out["dry_road_km"] = np.where(ok, (tell.around / 1000).round(1), np.nan)  # the island: how much dry road there is before the water
+    patch = way == "dry patch"
+    around = np.array([net.around[net.piece[s]].max() if p else np.nan for s, p in zip(start, patch)])
+    # how much dry road there is before the water, or in the patch. Rounded down, so that a patch of 99.96 km does not read as 100
+    out["dry_road_km"] = np.floor(np.where(ok, z23.around, around) / 100) / 10
+    out["beyond_m"], out["beyond_crossing_m"] = far.flooded.where(patch), far.unknown.where(patch)
     out["meets_road"] = np.where(ok, r["label"][r["link"][at]], "")
-    for c in ("zone3_m", "zones_m", "crossing_m", "road_gap_m"):
+    for c in ("zone3_m", "zones_m", "crossing_m", "zone3_crossing_m", "road_gap_m", "beyond_m", "beyond_crossing_m"):
         out[c] = out[c].round().astype("Int64")
     out.to_csv(ROOT / "data/ways_out.csv.gz", index=False, compression={"method": "gzip", "mtime": 0})  # the same file every time
     print(out.way_out.value_counts(normalize=True).round(3).to_string())

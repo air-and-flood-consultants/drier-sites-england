@@ -31,15 +31,17 @@ ROW_NOTE = "To check only: not found to be reasonably available, and most possib
 
 
 WAYS = {
-    "dry": "a dry way out is mapped",
+    "dry": "a dry way out is mapped from a road at or near the site",
+    "dry patch": "a dry way is mapped from a road at or near the site, but only within a patch of 10 to 100 km of dry road",
     "crosses zone 2": "no dry way out mapped, crosses Flood Zone 2",
     "crosses zone 3": "no dry way out mapped, crosses Flood Zone 3",
     "bridge": "not known, depends on a bridge or river crossing",
     "no answer": "no answer, no mapped road at the site or none that leads to the main roads",
 }
 WAY_NOTE = (
-    "Way out: on foot, along roads in OS Open Roads, for flooding from rivers and the sea only. It does not change the site's risk level. Whether a bridge or a raised road "
-    "stands above the water is not known. It does not show safe access for a planning application: that needs flood depths, speeds and a professional."
+    "Way out: on foot, along roads in OS Open Roads, for flooding from rivers and the sea only, defences ignored. Dry means outside Flood Zones 2 and 3. Out means that 10 km or more of dry road hang together: "
+    "that size is our own choice, and with a larger one more sites have no dry way out. It starts from the best mapped road at the site, or the nearest within 100 m, and does not look at the ground between the site and that road. "
+    "Metres are the least that any way has to cross. It does not change the site's risk level. Whether a bridge or a raised road stands above the water is not known. It does not show safe access for a planning application: that needs flood depths, speeds and a professional."
 )
 
 
@@ -102,11 +104,25 @@ def _councils(names):
     return out
 
 
-def way_out(r) -> dict:
-    """The walking way out of one site: the answer in words, the metres of road it has to cross, and where it first meets them."""
+def site_in_zones(r, limit: float = 0.1) -> str:
+    """Words for a site that is itself in the flood zones on more than the allowed share, or nothing. Whole per cents, so that the page says the same."""
+    z3, z2 = round(100 * float(r.zone3)), round(100 * float(r.zone2))
+    if z3 + z2 <= round(100 * limit):
+        return ""
+    return "; " + " and ".join(f"{v}% in Flood Zone {k}" for v, k in ((z3, 3), (z2, 2)) if v).replace("% in", "% of the site itself is in", 1)
+
+
+def way_out(r, limit: float = 0.1) -> dict:
+    """The walking way out of one site: the answer in words, the metres of road it has to cross, and where it first meets them.
+
+    The place, the crossings and the dry road before them are for Flood Zones 2 and 3 together.
+    """
     m = lambda v: None if pd.isna(v) else int(v)  # noqa: E731
     kind = r.way_out if isinstance(r.way_out, str) else "no answer"
-    out = {"answer": WAYS[kind], "road_in_flood_zone_3_m": m(r.zone3_m), "road_in_flood_zones_2_and_3_m": m(r.zones_m), "not_known_at_river_crossings_m": m(r.crossing_m), "first_met": None, "dry_road_before_that_km": None}
+    out = {"answer": WAYS[kind] + site_in_zones(r, limit), "road_in_flood_zone_3_m": m(r.zone3_m), "road_in_flood_zones_2_and_3_m": m(r.zones_m), "not_known_at_river_crossings_m": m(r.crossing_m), "first_met": None, "dry_road_before_that_km": None,
+           "dry_patch_km": None, "road_in_flood_zones_beyond_the_patch_m": m(r.beyond_m), "not_known_at_river_crossings_beyond_the_patch_m": m(r.beyond_crossing_m)}
+    if kind == "dry patch":
+        out["dry_patch_km"] = float(r.dry_road_km)
     if kind != "no answer" and not pd.isna(r.meets_lat):
         out["first_met"] = {"lat": float(r.meets_lat), "lon": float(r.meets_lon), "road": r.meets_road if isinstance(r.meets_road, str) else None}
         out["dry_road_before_that_km"] = float(r.dry_road_km)
@@ -119,7 +135,7 @@ def _count_ways(d) -> dict:
     return {WAYS[k]: int(n.get(k, 0)) for k in WAYS}
 
 
-def _site(r, lv) -> dict:
+def _site(r, lv, limit) -> dict:
     n = lambda v, k=None: None if pd.isna(v) else (int(v) if k is None else round(float(v), k))  # noqa: E731
     out = {
         "address": r.address if isinstance(r.address, str) else None, "council": r.council, "register_reference": r.reference if isinstance(r.reference, str) else None,
@@ -128,7 +144,7 @@ def _site(r, lv) -> dict:
         "first_listed": r.first_listed if isinstance(r.first_listed, str) else None, "entry_updated": r.updated if isinstance(r.updated, str) else None,
         "mapped_flood_risk": LEVELS[lv],
         "share_of_site": {"flood_zone_3": r.zone3, "flood_zone_2": r.zone2, "surface_water_high": r.surface_high, "surface_water_medium": r.surface_medium, "surface_water_low": r.surface_low},
-        "way_out": way_out(r),
+        "way_out": way_out(r, limit),
     }
     if "km" in r.index:
         out["km_away"] = round(float(r.km), 1)
@@ -179,10 +195,10 @@ def search(place: str | None = None, km: float = 5.0, councils: list[str] | None
         "area_of_search": {"place": place, "km": km if place is not None else None, "centre": centre, "councils": sorted(d.council.dropna().unique()) if councils else None},
         "asked": {"homes": homes, "own_risk": own_risk, "min_hectares": min_hectares, "share_of_a_site_that_may_be_at_risk": limit},
         "register_sites_in_the_area": len(d), "candidates_found": len(good), "of_which_without_a_number_of_homes": int(unknown.sum()), "candidates_by_way_out": _count_ways(good),
-        "candidates": [_site(r, int(r.level)) for _, r in good.head(most).iterrows()],
-        "same_level_found": len(same), "same_level_compare_by_hand": [_site(r, int(r.level)) for _, r in same.head(most).iterrows()],
-        "smaller_sites_at_lower_risk": {"sites": len(little), "homes_together": int(little.homes.sum()), "examples": [_site(r, int(r.level)) for _, r in little.sort_values("homes", ascending=False).head(5).iterrows()]},
-        "ruled_out": [{"address": d.address[i], "council": d.council[i], "register_reference": d.reference[i], "mapped_flood_risk": LEVELS[d.level[i]], "way_out": way_out(d.loc[i]), "reasons": reasons[i]} for i in d.index if reasons[i]],
+        "candidates": [_site(r, int(r.level), limit) for _, r in good.head(most).iterrows()],
+        "same_level_found": len(same), "same_level_compare_by_hand": [_site(r, int(r.level), limit) for _, r in same.head(most).iterrows()],
+        "smaller_sites_at_lower_risk": {"sites": len(little), "homes_together": int(little.homes.sum()), "examples": [_site(r, int(r.level), limit) for _, r in little.sort_values("homes", ascending=False).head(5).iterrows()]},
+        "ruled_out": [{"address": d.address[i], "council": d.council[i], "register_reference": d.reference[i], "mapped_flood_risk": LEVELS[d.level[i]], "way_out": way_out(d.loc[i], limit), "reasons": reasons[i]} for i in d.index if reasons[i]],
         "risk_scale": MEANING, "register_data_of": tables.about()["register_date"], "note": _note(), "way_out_note": WAY_NOTE,
     }
 
@@ -197,5 +213,5 @@ def council(name: str, limit: float = 0.1) -> dict:
         "council": full, "register_sites": len(d),
         "by_risk": {LEVELS[k]: {"sites": int((d.level == k).sum()), "homes": int(d.homes[d.level == k].sum()), "sites_without_recorded_permission": int(((d.level == k) & (d.permitted == 0)).sum())} for k in range(3)},
         "by_way_out": _count_ways(d), "low_risk_sites_by_way_out": _count_ways(d[d.level == 0]),
-        "sites": [_site(r, int(r.level)) for _, r in d.iterrows()], "risk_scale": MEANING, "register_data_of": tables.about()["register_date"], "note": _note(), "way_out_note": WAY_NOTE,
+        "sites": [_site(r, int(r.level), limit) for _, r in d.iterrows()], "risk_scale": MEANING, "register_data_of": tables.about()["register_date"], "note": _note(), "way_out_note": WAY_NOTE,
     }

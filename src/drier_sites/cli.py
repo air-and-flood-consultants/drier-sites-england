@@ -14,7 +14,8 @@ from .tool import MEANING, NotFound, council, row_note, search
 def _flat(s, decision="", reasons=""):
     w = s["way_out"]
     at = w["first_met"] or {}
-    way = {"way_out": w["answer"], **{f"way_out_{k}": w[k] for k in ("road_in_flood_zone_3_m", "road_in_flood_zones_2_and_3_m", "not_known_at_river_crossings_m")}, **{f"way_out_first_met_{k}": at.get(k) for k in ("lat", "lon", "road")}, "way_out_dry_road_before_that_km": w["dry_road_before_that_km"]}
+    way = {"way_out": w["answer"], **{f"way_out_{k}": w[k] for k in ("road_in_flood_zones_2_and_3_m", "road_in_flood_zone_3_m", "not_known_at_river_crossings_m")}, **{f"way_out_first_met_{k}": at.get(k) for k in ("lat", "lon", "road")}, "way_out_dry_road_before_that_km": w["dry_road_before_that_km"],
+           **{f"way_out_{k}": w[k] for k in ("dry_patch_km", "road_in_flood_zones_beyond_the_patch_m", "not_known_at_river_crossings_beyond_the_patch_m")}}
     return {**{k: v for k, v in s.items() if k not in ("share_of_site", "way_out")}, **s.get("share_of_site", {}), **way, "result": decision, "reasons": reasons}
 
 
@@ -22,15 +23,26 @@ def _ways(n):
     return "; ".join(f"{v} {'site' if v == 1 else 'sites'}: {k}" for k, v in n.items() if v)
 
 
+def _metres(zones, z3, soft):
+    """Metres of road in words, always with the flood zone they are for. A step of road is about 10 m."""
+    ten = lambda v: f"{max(10, int(v / 10 + 0.5) * 10):,} m"  # noqa: E731
+    return ", ".join(x for x in (
+        f"about {ten(zones)} or more of road in Flood Zones 2 and 3" + (f", of which {ten(z3)} or more in Zone 3" if z3 else "") if zones else "",
+        f"about {ten(soft)} at a river crossing, not known" if soft else "") if x)
+
+
 def _way(s):
     """The way out in a few words, with the metres and the place."""
     w = s["way_out"]
-    t, z3, both, soft, at = w["answer"], w["road_in_flood_zone_3_m"], w["road_in_flood_zones_2_and_3_m"], w["not_known_at_river_crossings_m"], w["first_met"]
+    t, at = w["answer"], w["first_met"]
+    if w["dry_patch_km"] is not None:
+        on = _metres(w["road_in_flood_zones_beyond_the_patch_m"], 0, w["not_known_at_river_crossings_beyond_the_patch_m"])
+        return f"{t} (here {w['dry_patch_km']} km; to go further: {on})"
     if at is None:
         return t
-    m = ", ".join(f"about {max(10, int(v / 10 + 0.5) * 10):,} m {k}" for v, k in ((z3 or both, "of road in the flood zones"), (soft, "at a crossing")) if v)  # a step is about 10 m
+    m = _metres(w["road_in_flood_zones_2_and_3_m"], w["road_in_flood_zone_3_m"], w["not_known_at_river_crossings_m"])
     dry = w["dry_road_before_that_km"]
-    return f"{t}{f' ({m})' if m else ''}, first at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "") + (f", after an area with {dry} km of dry road" if dry else ", at the site itself")
+    return f"{t}{f' ({m})' if m else ''}, first met at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "") + (f", after an area with {dry} km of dry road" if dry else ", at the site itself")
 
 
 def _write(path, rows, note=None):

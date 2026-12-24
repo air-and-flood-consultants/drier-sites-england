@@ -65,8 +65,18 @@ def test_no_way_at_all_and_no_map():
     assert np.isnan(w.best(net, [np.empty(0, int)]).flooded[0])
 
 
+def test_a_patch_is_told_apart():
+    """2 km of dry road is out, but every way on from it is flooded, so with a larger size it is not."""
+    net, at = network([BIG, (2, 3, [W] * 6), (3, 4, [D] * 900)])
+    near, far = w.best(net, [np.array([50])]), w.best(net.at(5), [np.array([50])])
+    assert near.flooded[0] == 0 and far.flooded[0] == 60 and net.around[net.piece[50]] == 2000
+    assert w.answer(near, near, far).tolist() == ["dry patch"] and w.answer(near, near).tolist() == ["dry"]
+    assert w.best(net, [np.array([50])]).equals(near)  # another size leaves the first as it was
+
+
 def test_words():
     import pandas as pd
     f = lambda flooded, unknown: pd.DataFrame({"flooded": flooded, "unknown": unknown})  # noqa: E731
     a = w.answer(f([0, 0, 0, 5, 0, np.nan], [0, 0, 0, 0, 9, 0]), f([0, 8, 0, 9, 3, np.nan], [0, 0, 7, 0, 0, 0]))
-    assert a.tolist() == ["dry", "crosses zone 2", "bridge", "crosses zone 3", "bridge", "no answer"]
+    # the fifth crosses Zone 2 for certain, so it is not "not known" because of a bridge in Zone 3
+    assert a.tolist() == ["dry", "crosses zone 2", "bridge", "crosses zone 3", "crosses zone 2", "no answer"]

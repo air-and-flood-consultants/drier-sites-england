@@ -59,13 +59,24 @@ The question is whether a person can walk from the site to the main dry road net
 
 1. **Roads.** OS Open Roads without motorways and guided busways, within 5 km of a site or more. Every road is cut into steps of about 10 m, and each step takes the class of the 10 m map pixel under its middle: dry, Flood Zone 2 or Flood Zone 3. Roads in Wales and Scotland are left out, because these flood maps stop at the border and a road there would read as dry.
 2. **River crossings.** Where a road crosses a line in OS Open Rivers, flooded steps within 30 m of the crossing are "not known", and within 100 m for tidal rivers. So are road tunnels. We never call them dry or flooded. A road raised on a bank cannot be told from this data.
-3. **Out.** Connected pieces of dry road with 10 km or more in total are the main dry network. A smaller piece is an island. With 3 km instead of 10, 398 sites get another answer, and with 30 km also 398.
-4. **Start.** Every road that the site's circle touches, and the best of them counts. If there is none, the nearest road within 100 m of the circle. If there is none, the tool gives no answer. We do not know where a site's gate is.
-5. **The best way** is the one with the fewest metres of flooded road, then the fewest metres at river crossings, then the shortest. It is worked out twice: for Zone 3 alone, and for Zones 2 and 3 together. The tool gives the metres of both, and the place where the way first meets them.
+3. **Out.** Connected pieces of dry road with 10 km or more in total are the main dry network. A smaller piece is an island. The size is our own choice, made before the test. The answers depend on it, and the test cannot say which size is right, because it uses the same size for the check and for the truth:
 
-The tool also gives the length of dry road that can be reached before the water. Of the 536 sites at low risk without a dry way out, 76 have the water at the site itself, 167 are on an area with 3 km of dry road or more, and the middle value is 1.1 km. They meet the water at 433 different places. 111 have 20 m or less to cross, which is one or two steps of road and the least sure.
+   | "Out" means dry road of | Low risk sites with no dry way out | Not known, a crossing | Answers that change, all sites |
+   |---|---|---|---|
+   | 3 km | 382 | 23 | 398 |
+   | 10 km (used) | 547 | 54 | |
+   | 30 km | 699 | 125 | 391 |
+   | 100 km | 981 | 319 | 1141 |
 
-The answers: a dry way out is mapped; crosses Zone 2; crosses Zone 3; not known, because it depends on a crossing; no answer.
+   So a dry way that stays within a patch of 10 to 100 km of dry road has an answer of its own, with the size of the patch and the least road in Flood Zones 2 and 3 on the way to a larger network. 1,112 sites have it, 701 of them at low risk. 371 are on patches of less than 30 km. For 693 of the 1,112 every way on crosses a flood zone, and for 419 it depends on a river crossing.
+4. **Start.** Every road that the site's circle touches, and the best of them counts. If there is none, the nearest road within 100 m of the circle. If there is none, the tool gives no answer. We do not know where a site's gate is, and the ground between the site and the road is not looked at. Of the 23,035 sites with a dry way out or a dry patch, 1,323 are themselves in Zone 2 or 3 on more than a tenth, 229 are in Zone 3 on more than half, and 29 on 90% or more. The answer says so. If only the road nearest to the register's point counted, 719 answers would change, and 547 would be 580.
+5. **The best way** is the one with the fewest metres of flooded road, then the fewest metres at river crossings, then the shortest. It is worked out twice: for Zone 3 alone, and for Zones 2 and 3 together. The tool gives the metres of both. Each is the least that any way out has to cross. The place where the way first meets the water, the crossings and the dry road before it are for Zones 2 and 3 together.
+
+The tool also gives the length of dry road that can be reached before the water. Of the 547 sites at low risk without a dry way out, 112 have a flood zone on the road at the site itself, 163 are on an area with 3 km of dry road or more, and the middle value is 1.0 km. They first meet a flood zone at 441 different places. 117 have 20 m or less to cross in the two zones together, which is one or two steps of road and the least sure.
+
+The answers: a dry way out is mapped; a dry way, but only within a patch; crosses Zone 2; crosses Zone 3; not known, because it depends on a crossing; no answer.
+
+**Changed in review, after the test.** The first version gave the place, the crossings and the dry road before them for Zone 3 alone where the way crossed Zone 3, so some "dry" road was in Zone 2. It called 49 sites, 11 of them at low risk, "not known" because of a bridge, although they have to cross Zone 2 road whatever the bridge does. They now count as crossing Zone 2, which took the count of low risk sites without a dry way out from 536 to 547. And it called a dry patch simply dry. None of this changes what the check flags in test 3, which uses the metres in Zone 3.
 
 Surface water is not in the way out. We tested it, and by the rule set beforehand it stays out: see test 3.
 
@@ -107,11 +118,11 @@ Written down before any score was seen, except where it says "added after".
    | The same floods, Zones 2 and 3 | 7,964 | 546 | 86% | 85% | 84% |
    | Marked with its own answers: all floods, Zones 2 and 3 | 12,258 | 1,030 | 93% | 86% | 85% |
 
-   "Ground around" is the share of land in the flood zone within 100, 250 or 500 m, without any roads, with as many sites flagged as the check flags. The best of the three distances is shown, which favours it. The check beats the site's own level by 9 points (range 4 to 15) in the first row, by 4 (range -4 to 12) in the fourth and by 2 (range -4 to 8) in the fifth. So on floods that the map has not seen, the gain is not certain. In London the site's own level found 111 of 128 and the check 108.
+   "Ground around" is the share of land in the flood zone within 100, 250 or 500 m, without any roads, with as many sites flagged as the check flags. The best of the three distances is shown, which favours it. The check beats the site's own level by 9 points (range 4 to 15) in the first row, by 4 (range -4 to 12) in the fourth and by 2 (range -4 to 8) in the fifth. So on floods that the map has not seen, the gain is not certain. In London the site's own level found 111 of 128 and the check 108. It was also ahead in Norwich (11 of 13 found, against 4), West Lindsey (8 of 16 found, against 3), Wiltshire (5 of 5 found, against 0). Of the 63 councils with five cut-off sites or more, the check found more in 33, the site's own level in 11, and the others are level. Over all sites, the own level found 81 that the check had missed. In 69 of them the flood that cut the site off covered the site itself too. 33 of the 81 are answered dry or dry patch today, with the share of the site in the zones beside it.
 
    False flags: the check flagged 15.5% of the sites that no recorded flood cut off, and the site's own level 18.5%. Records are incomplete, so these are upper limits.
 
-   Added after the first look: the rival "any Zone 3 on the site" (83% found, 3,549 flagged), river crossings counted as flooded (86% found, 2,736 flagged), and the main dry network of 3 km (82%, 2,403) and 30 km (85%, 2,759). No setting was changed after the test.
+   Added after the first look: the rival "any Zone 3 on the site" (83% found, 3,549 flagged; the check finds 2 points more, range -4 to 7), river crossings in Zone 3 counted as flooded (86% found, 2,734 flagged), and the main dry network of 3 km (82%, 2,403), 30 km (85%, 2,759) and 100 km (86%, 2,977). No setting was changed after the test.
 
    The test shares its roads and its starting points with the check, which favours the check over the rivals. It says nothing about footpaths or roads missing from the map.
 

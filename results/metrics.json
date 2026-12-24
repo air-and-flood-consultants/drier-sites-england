@@ -94,58 +94,103 @@
   "register": {
    "sites": 27293,
    "by_answer": {
-    "dry": 23035,
+    "dry": 21923,
     "crosses zone 3": 3682,
-    "crosses zone 2": 297,
-    "bridge": 187,
+    "dry patch": 1112,
+    "crosses zone 2": 346,
+    "bridge": 138,
     "no answer": 92
    },
    "by_answer_at_low_risk": {
-    "dry": 15010,
+    "dry": 14309,
+    "dry patch": 701,
     "crosses zone 3": 519,
-    "bridge": 65,
     "no answer": 56,
-    "crosses zone 2": 17
+    "bridge": 54,
+    "crosses zone 2": 28
    },
    "low_risk_sites": 15667,
    "by_answer_at_low_river_and_sea_risk": {
-    "dry": 21712,
+    "dry": 20723,
+    "dry patch": 989,
     "crosses zone 3": 703,
-    "bridge": 86,
+    "bridge": 74,
     "no answer": 68,
-    "crosses zone 2": 31
+    "crosses zone 2": 43
    },
    "low_river_and_sea_risk_sites": 22600,
    "median_zone3_m": 114.0
   },
   "low_risk_without_a_dry_way": {
-   "sites": 536,
-   "places_first_met": 433,
-   "sites_that_share_a_place": 164,
+   "sites": 547,
+   "places_first_met": 441,
+   "sites_that_share_a_place": 170,
    "most_at_one_place": 10,
-   "up_to_20_m": 111,
-   "up_to_50_m": 195,
-   "water_at_the_site_itself": 76,
-   "island_of_3_km_or_more": 167,
-   "median_island_km": 1.1
+   "up_to_20_m": 117,
+   "up_to_50_m": 205,
+   "water_at_the_site_itself": 112,
+   "island_of_3_km_or_more": 163,
+   "median_island_km": 1.0
+  },
+  "dry_patches": {
+   "sites": 1112,
+   "further_only_through_a_flood_zone": 693,
+   "further_depends_on_a_crossing": 419,
+   "up_to_30_km": 371,
+   "at_low_risk": {
+    "sites": 701,
+    "further_only_through_a_flood_zone": 434,
+    "further_depends_on_a_crossing": 267,
+    "up_to_30_km": 225
+   }
+  },
+  "answered_dry_but_the_site_itself_in_a_zone": {
+   "sites": 23035,
+   "more_than_a_tenth_in_zones_2_or_3": 1323,
+   "zone_3_on_more_than_half": 229,
+   "zone_3_on_90_percent_or_more": 29
   },
   "other_sizes_of_dry_network": {
    "3 km": {
     "dry": 23367,
     "crosses zone 3": 3360,
-    "crosses zone 2": 346,
-    "bridge": 128,
+    "crosses zone 2": 389,
     "no answer": 92,
-    "answers_that_change": 398
+    "bridge": 85,
+    "answers_that_change": 398,
+    "low_risk_without_a_dry_way": 382,
+    "low_risk_not_known": 23
    },
    "30 km": {
     "dry": 22664,
     "crosses zone 3": 3916,
-    "bridge": 326,
-    "crosses zone 2": 293,
+    "crosses zone 2": 366,
+    "bridge": 253,
     "no answer": 94,
-    "answers_that_change": 398
+    "answers_that_change": 391,
+    "low_risk_without_a_dry_way": 699,
+    "low_risk_not_known": 125
+   },
+   "100 km": {
+    "dry": 21923,
+    "crosses zone 3": 4323,
+    "bridge": 551,
+    "crosses zone 2": 402,
+    "no answer": 94,
+    "answers_that_change": 1141,
+    "low_risk_without_a_dry_way": 981,
+    "low_risk_not_known": 319
    }
+  },
+  "start_from_the_nearest_road_only": {
+   "dry": 22423,
+   "crosses zone 3": 4270,
+   "crosses zone 2": 360,
+   "bridge": 139,
+   "no answer": 101,
+   "answers_that_change": 719,
+   "low_risk_without_a_dry_way": 580,
+   "low_risk_not_known": 55
   },
   "test": {
    "outlines": 31782,
@@ -545,13 +590,13 @@
       "right_when_flagged": 0.154
      },
      "crossings_counted_as_flooded": {
-      "flagged": 2736,
+      "flagged": 2734,
       "found": 890,
       "found_share": 0.864,
       "missed_share": 0.136,
-      "falsely_flagged": 1846,
+      "falsely_flagged": 1844,
       "falsely_flagged_share": 0.164,
-      "right_when_flagged": 0.325
+      "right_when_flagged": 0.326
      },
      "check_at_least_50_m": {
       "flagged": 1749,
@@ -579,6 +624,24 @@
       "falsely_flagged": 1880,
       "falsely_flagged_share": 0.167,
       "right_when_flagged": 0.319
+     },
+     "dry_network_of_100_km": {
+      "flagged": 2977,
+      "found": 882,
+      "found_share": 0.856,
+      "missed_share": 0.144,
+      "falsely_flagged": 2095,
+      "falsely_flagged_share": 0.187,
+      "right_when_flagged": 0.296
+     },
+     "check_minus_any_zone_3_range": [
+      -0.036,
+      0.073
+     ],
+     "missed_but_the_own_level_found": {
+      "sites": 81,
+      "site_itself_in_the_flood": 69,
+      "answered_dry": 33
      },
      "sites_shown_as_low": {
       "sites": 6264,
@@ -659,6 +722,68 @@
        "falsely_flagged_share": 0.157,
        "right_when_flagged": 0.306
       }
+     }
+    },
+    "councils_with_5_or_more_cut_off": {
+     "councils": 63,
+     "own_level_found_more": 11,
+     "check_found_more": 33,
+     "own_level_ahead": {
+      "Norwich City Council": [
+       13,
+       4,
+       11
+      ],
+      "West Lindsey District Council": [
+       16,
+       3,
+       8
+      ],
+      "Wiltshire Council": [
+       5,
+       0,
+       5
+      ],
+      "Leeds City Council": [
+       16,
+       9,
+       13
+      ],
+      "Amber Valley Borough Council": [
+       8,
+       4,
+       6
+      ],
+      "London Borough of Haringey": [
+       9,
+       1,
+       3
+      ],
+      "Great Yarmouth Borough Council": [
+       8,
+       7,
+       8
+      ],
+      "Ipswich Borough Council": [
+       16,
+       15,
+       16
+      ],
+      "London Borough of Barking and Dagenham": [
+       6,
+       5,
+       6
+      ],
+      "London Borough of Bexley": [
+       10,
+       9,
+       10
+      ],
+      "Swale Borough Council": [
+       17,
+       16,
+       17
+      ]
      }
     }
    },

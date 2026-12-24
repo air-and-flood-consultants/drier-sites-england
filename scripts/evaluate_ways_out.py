@@ -20,6 +20,7 @@ from drier_sites.tool import level
 ROOT = Path(__file__).resolve().parents[1]
 AROUND = (100, 250, 500)  # metres of ground around the site, for the rival without roads
 BLOCK = 20_000  # the range comes from drawing whole squares of 20 km again
+DRY, NO_WAY = ["dry", "dry patch"], ["crosses zone 2", "crosses zone 3"]
 
 
 def ground(d: pd.DataFrame, folder: Path, classes=(1,), name="zone") -> pd.DataFrame:
@@ -80,9 +81,12 @@ def later(d, cut, cut_dry, seen, lv, sizes) -> dict:
     m, lv = d.zone3_m.to_numpy(float), lv[seen]
     out = {
         "any_zone_3_on_the_site": score(d.zone3 > 0, c), "level_high_from_any_source": score(lv == 2, c), "level_high_or_medium": score(lv >= 1, c),
-        "crossings_counted_as_flooded": score((m > 0) | ((d.way_out == "bridge") & (d.crossing_m > 0)), c), "check_at_least_50_m": score(m >= 50, c),
+        "crossings_counted_as_flooded": score((m > 0) | (d.zone3_crossing_m > 0), c), "check_at_least_50_m": score(m >= 50, c),
         **{f"dry_network_of_{k}_km": score(v.flooded[seen] > 0, c) for k, v in sizes.items()},
     }
+    out["check_minus_any_zone_3_range"] = spread(d, m > 0, (d.zone3 > 0).to_numpy(), c)
+    lost = c & (m == 0) & (d.zone3 > 0.1).to_numpy()
+    out["missed_but_the_own_level_found"] = {"sites": int(lost.sum()), "site_itself_in_the_flood": int((lost & ~dry).sum()), "answered_dry": int((lost & d.way_out.isin(DRY).to_numpy()).sum())}
     low = lv == 0
     out["sites_shown_as_low"] = {"sites": int(low.sum()), "cut_off": int(c[low].sum()), "cut_off_while_the_site_was_dry": int(dry[low].sum()), "check": score(m[low] > 0, c[low])}
     out["by_metres"] = {k: {"flagged": int(q.sum()), "cut_off": int(c[q].sum()), "right": round(float(c[q].mean()), 3)} for k, q in (("no crossing", m == 0), ("up to 20 m", (m > 0) & (m <= 20)), ("21 to 100 m", (m > 20) & (m <= 100)), ("more than 100 m", m > 100))}
@@ -102,17 +106,29 @@ def main():
     river = level(d.zone3, d.zone2)
     res["register"] = {"sites": len(d), "by_answer": count(d.index), "by_answer_at_low_risk": count(lv == 0), "low_risk_sites": int((lv == 0).sum()),
                        "by_answer_at_low_river_and_sea_risk": count(river == 0), "low_river_and_sea_risk_sites": int((river == 0).sum()), "median_zone3_m": float(d.zone3_m[d.zone3_m > 0].median())}
-    q = d[(lv == 0) & d.way_out.isin(["crosses zone 2", "crosses zone 3"])]
+    q = d[(lv == 0) & d.way_out.isin(NO_WAY)]
     place = q.groupby(["meets_lat", "meets_lon"]).size()
     res["low_risk_without_a_dry_way"] = {"sites": len(q), "places_first_met": len(place), "sites_that_share_a_place": int(place[place > 1].sum()), "most_at_one_place": int(place.max()),
                                          "up_to_20_m": int((q.zones_m <= 20).sum()), "up_to_50_m": int((q.zones_m <= 50).sum()), "water_at_the_site_itself": int((q.dry_road_km == 0).sum()), "island_of_3_km_or_more": int((q.dry_road_km >= 3).sum()), "median_island_km": round(float(q.dry_road_km.median()), 1)}
     print(res["low_risk_without_a_dry_way"], place.sort_values(ascending=False).head(8), flush=True)
+    patch, dry = d[d.way_out == "dry patch"], d[d.way_out.isin(DRY)]
+    f = lambda p: {"sites": len(p), "further_only_through_a_flood_zone": int((p.beyond_m > 0).sum()), "further_depends_on_a_crossing": int(((p.beyond_m == 0) & (p.beyond_crossing_m > 0)).sum()), "up_to_30_km": int((p.dry_road_km < 30).sum())}  # noqa: E731
+    res["dry_patches"] = f(patch) | {"at_low_risk": f(patch[lv[patch.index] == 0])}
+    res["answered_dry_but_the_site_itself_in_a_zone"] = {"sites": len(dry), "more_than_a_tenth_in_zones_2_or_3": int((dry.zone3 + dry.zone2 > 0.1).sum()), **{f"zone_3_on_{k}": int(v.sum()) for k, v in (("more_than_half", dry.zone3 > 0.5), ("90_percent_or_more", dry.zone3 >= 0.9))}}
+    print(res["dry_patches"], res["answered_dry_but_the_site_itself_in_a_zone"], flush=True)
+    # other sizes of the dry network, and a start from the nearest road only
+    nearest = w.nearest_only(r, d, start)
+    nets = [w.Network(r, w.river_kinds(r, z)) for z in ((1,), (1, 2))]
+    plain = d.way_out.replace("dry patch", "dry").to_numpy()
+    told = lambda a: pd.Series(a).value_counts().to_dict() | {"answers_that_change": int((a != plain).sum()), "low_risk_without_a_dry_way": int(np.isin(a[lv == 0], NO_WAY).sum()), "low_risk_not_known": int((a[lv == 0] == "bridge").sum())}  # noqa: E731
     res["other_sizes_of_dry_network"], sizes = {}, {}
-    for km in (3, 30):
-        sizes[km] = w.best(w.Network(r, w.river_kinds(r, (1,)), km), start)
-        a = w.answer(sizes[km], w.best(w.Network(r, w.river_kinds(r), km), start))
-        res["other_sizes_of_dry_network"][f"{km} km"] = pd.Series(a).value_counts().to_dict() | {"answers_that_change": int((a != d.way_out.to_numpy()).sum())}
+    for km in (3, 30, 100):
+        sizes[km], both = [w.best(n.at(km), start) for n in nets]
+        res["other_sizes_of_dry_network"][f"{km} km"] = told(w.answer(sizes[km], both))
         print(km, res["other_sizes_of_dry_network"][f"{km} km"], flush=True)
+    res["start_from_the_nearest_road_only"] = told(w.answer(*[w.best(n, nearest) for n in nets]))
+    print("nearest", res["start_from_the_nearest_road_only"], flush=True)
+    del nets
     surface = w.best(w.Network(r, w.surface_kinds(r)), start).flooded
     t = pd.read_csv(raw / "cut_off.csv")
     res["test"] = json.loads((raw / "cut_off_about.json").read_text())
@@ -132,6 +148,10 @@ def main():
             out["added_after_the_first_look"] = later(d, g.cut, g.cut_dry, seen, lv, sizes)
             s = d[seen].assign(cut=g.cut[seen], london=d.council[seen].str.contains("London Borough|Royal Borough of (?:Kens|Green|King)|Westminster|City of London"))
             out["by_part"] = {k: {"cut_off": int(q.cut.sum()), "check": score(q.zone3_m > 0, q.cut), "own_level": score(q.zone3 > 0.1, q.cut)} for k, q in (("London", s[s.london]), ("rest of England", s[~s.london]))}
+            by = s.assign(check=s.cut & (s.zone3_m > 0), own=s.cut & (s.zone3 > 0.1)).groupby("council")[["cut", "check", "own"]].sum()
+            by = by[by.cut >= 5]
+            out["councils_with_5_or_more_cut_off"] = {"councils": len(by), "own_level_found_more": int((by.own > by.check).sum()), "check_found_more": int((by.check > by.own).sum()), "own_level_ahead": {k: [int(x) for x in v] for k, v in by[by.own > by.check].assign(gap=lambda b: b.own - b.check).sort_values(["gap"], ascending=False, kind="stable")[["cut", "check", "own"]].iterrows()}}
+            print(out["councils_with_5_or_more_cut_off"], flush=True)
         res["test"][kind] = out
     # Zone 2 once more, on the recorded floods that did not go into it
     g = t[t.kind == "rivers, not in Flood Zone 2"]
@@ -140,7 +160,7 @@ def main():
     res["test"]["floods_not_in_zone_2"] = {
         "zone_3_only": test(d, d.zone3_m, d.zone3 > 0.1, ground(d[seen], folder).reindex(d.index), g.cut.eq(True), seen),
         "zones_2_and_3": test(d, d.zones_m, d.zone3 + d.zone2 > 0.1, ground(d[seen], folder, (1, 2)).reindex(d.index), g.cut.eq(True), seen)}
-    f =ROOT / "results/metrics.json"
+    f = ROOT / "results/metrics.json"
     f.write_text(json.dumps(json.loads(f.read_text()) | {"ways_out": res}, indent=1))
     print(json.dumps(res["test"]["rivers"]["added_after_the_first_look"], indent=1))
 

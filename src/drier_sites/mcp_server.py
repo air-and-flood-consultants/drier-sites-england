@@ -14,7 +14,8 @@ server = MCPServer(
     "Ask the user for the area of search, the number of homes and their own site's mapped risk; do not choose them yourself. Call the results candidates, never "
     "reasonably available sites, say how many of them give no number of homes, and pass on the note about what registers leave out. An empty list does not show that there is no drier site. "
     "Each site also has way_out: whether a walk along mapped roads can leave without crossing Flood Zones 2 or 3. Give it beside the risk level, never as part of it, always with way_out_note, "
-    "and never call a way out safe. Where it says not known, say not known.",
+    "and never call a way out safe. Where it says not known, say not known. Name the flood zone beside every number of metres. Where the answer says that the site itself is in a flood zone, or that the dry road "
+    "is only a patch, say that too.",
 )
 
 

@@ -98,7 +98,7 @@ def test_every_council_can_be_chosen_by_its_name():
     for wide in ("London", "Cheshire"):
         with pytest.raises(tool.NotFound, match="several"):
             tool._councils([wide])
-    for none in ("", "council", "the"):
+    for none in ("", "council", "the", "Borough", " borough "):  # King's Lynn starts with "Borough Council of"
         with pytest.raises(tool.NotFound, match="No council"):
             tool._councils([none])
 

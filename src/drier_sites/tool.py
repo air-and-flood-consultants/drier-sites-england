@@ -112,8 +112,9 @@ def _councils(names):
     for n in names:
         typed, words = " ".join(n.lower().split()), _words(n)
         hit = [k for k in known if k.lower() == typed] or [k for k in known if words and all(w in re.split(r"\W+", k.lower()) for w in words)]
-        if typed not in ("", "council") and not words:  # "City of London" has none but common words
-            hit = hit or [k for k in known if k.lower().startswith(typed + " ")]
+        if typed not in ("", "council") and not words and not hit:  # "City of London" has none but common words
+            start = [k for k in known if k.lower().startswith(typed + " ")]
+            hit = start if " " in typed or len(start) > 1 else []  # one such word alone never picks a council: "Borough" is not King's Lynn, and "London" gets the list
         if len(hit) > 1:
             just = [k for k in hit if sorted(_words(k)) == sorted(words)]
             hit = just if len(just) == 1 else hit

@@ -169,7 +169,8 @@ def test_page_and_command_line_say_the_same(tmp_path):
     (tmp_path / "x.js").write_text(js)
     got = json.loads(subprocess.run(["node", str(tmp_path / "x.js")], capture_output=True, text=True, check=True).stdout)
     want = [cli._way({"way_out": tool.way_out(r)}) for r in tables.sites().itertuples()]
-    assert len(got) == len(want) and all(g.split(", first")[0] == w.split(", first")[0] for g, w in zip(got, want))
+    differ = [(g, w) for g, w in zip(got, want) if g != w]  # the whole sentence, with the place and the km
+    assert len(got) == len(want) and not differ, (len(differ), differ[:3])
 
 
 def test_numbers_in_the_words():

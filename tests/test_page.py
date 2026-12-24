@@ -72,6 +72,12 @@ def test_report_counts():
     assert len(m) == a["on_register"] and set(m.report) <= set(whole.report_id) and r.entries_read[r.whole_list_read == "no"].isna().all()
 
 
+def test_map_label_wraps():
+    """Leaflet keeps a label on one line, and the way out is too long for that: it ran off the map."""
+    t = (ROOT / "docs/index.html").read_text()
+    assert t.index("leaflet.css") < t.index(".leaflet-tooltip{white-space:normal;width:max-content;max-width:")
+
+
 def test_page_warns_above_the_list():
     t = (ROOT / "docs/index.html").read_text()
     assert t.index("not sites found to be reasonably available") < t.index('id="list"') < t.index('id="csv"')

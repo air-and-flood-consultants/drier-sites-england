@@ -209,6 +209,9 @@ def test_numbers_in_the_words():
     assert q["sites"] == stuck and hand["sites"] == 60 and (hand["clear"], hand["same"]) == (3, 1)
     want += [f"The {stuck} sites first meet a flood zone at {q['places_first_met']} different places", f"{q['up_to_50_m']} of the {stuck} have 50 m or less", f"And {q['island_of_3_km_or_more']} are on a dry area", f"For {hand['unclear']} we found no clear statement"]
     assert q["most_at_one_place"] == 10  # the ten in Gloucester
+    edge = d[d.way_out == "border"]
+    assert edge[lv[edge.index] == 0].address.str.contains("berwick", case=False).all()
+    want += [f"For {low['border']}, all in Berwick-upon-Tweed, a way out may go through Scotland", f"For {len(edge)} sites, in Berwick-upon-Tweed, Shropshire and Herefordshire"]
     assert not [x for x in want if x not in readme]
     of = lambda x, k: p(x[k]["found"] / x["cut_off"])  # noqa: E731  (from the counts: the shares in the file are rounded already)
     ground = lambda x: of(x, f"ground_{x['best_ground']}_m")  # noqa: E731
@@ -225,9 +228,12 @@ def test_numbers_in_the_words():
     want += [f"{patch['sites']:,} sites have it, {pl['sites']} of them at low risk. {patch['up_to_30_km']} are on patches", f"Of the {own['sites']:,} sites with a dry way out or a dry patch, {own['more_than_a_tenth_in_zones_2_or_3']:,} are", f"{own['zone_3_on_more_than_half']} are in Zone 3 on more than half, and {own['zone_3_on_90_percent_or_more']} on 90%", f"{near['answers_that_change']} answers would change, and {stuck} would be {near['low_risk_without_a_dry_way']}"]
     want += [ahead, f"found {lost['sites']} that the check had missed. In {lost['site_itself_in_the_flood']} of them", f"{lost['answered_dry']} of the {lost['sites']} are answered dry", f"from 536 to {stuck}", f"range {lo} to {hi})"]
     k100 = later["dry_network_of_100_km"]
-    want += [f"100 km ({p(k100['found_share'])}, {k100['flagged']:,})", f"{q['water_at_the_site_itself']} have a flood zone on the road at the site itself, {q['island_of_3_km_or_more']} are on", f"middle value is {q['median_island_km']} km", f"first meet a flood zone at {q['places_first_met']} different places. {q['up_to_20_m']} have 20 m or less", f"For {hand['unclear']} sites the result is unclear"]
+    want += [f"100 km ({p(k100['found_share'])}, {k100['flagged']:,})", f"{q['less_than_100_m_of_dry_road_first']} have less than 100 m of dry road before the first flood zone, {q['island_of_3_km_or_more']} are on", f"middle value is {q['median_island_km']} km", f"first meet a flood zone at {q['places_first_met']} different places. {q['up_to_20_m']} have 20 m or less", f"For {hand['unclear']} sites the result is unclear"]
+    want += [f"For {patch['further_only_through_a_flood_zone']} of the {patch['sites']:,} every way on crosses a flood zone, and for {patch['further_depends_on_a_crossing']} it", f"That is so for {reg['by_answer']['border']} sites, {low['border']} of them at low risk", f"So are {r['of_which_not_known_at_the_border']} near the border"]
+    assert r["left_out_no_route_answer"] == r["of_which_not_known_at_the_border"] and r["left_out_the_flood_leaves_a_way_over_the_border"] == 0
     assert not [x for x in want if x not in method]
     assert f"Of the {reg['low_risk_sites']:,} sites at low risk, {stuck} have no such way" in page and f"<b>{p(a['check']['found_share'])}</b>" in page and f"<b>{stuck}</b>" in page
+    assert f"for {len(edge)} sites a way out may go over it, so their answer is not known" in page
     assert f"With 3 km, {n3} sites have no dry way out, and with 100 km {n100}. So {pl['sites']} low risk sites" in page and f"at all ({later['any_zone_3_on_the_site']['flagged']:,} sites flagged)" in page
 
 

@@ -26,6 +26,7 @@ def test_table_is_sound():
     patch = by["dry patch"]
     assert (patch[["zone3_m", "zones_m", "crossing_m"]] == 0).all().all() and patch.meets_lat.isna().all() and patch.dry_road_km.between(10, 99.9).all()
     assert (patch.beyond_m + patch.beyond_crossing_m > 0).all() and d[d.way_out != "dry patch"].beyond_m.isna().all()  # closed in on every side
+    assert by["border"][["zone3_m", "zones_m", "crossing_m", "meets_lat", "dry_road_km", "beyond_m"]].isna().all().all()  # no number that a road over the border could make smaller
     trouble = d[d.way_out.isin(["crosses zone 2", "crosses zone 3", "bridge"])]
     assert trouble.meets_lat.notna().all() and trouble.meets_lat.between(49.8, 55.9).all() and trouble.meets_lon.between(-6.5, 1.9).all()
     assert trouble.dry_road_km.between(0, 10).all() and by["dry"].dry_road_km.isna().all()  # 10 km of dry road or more would be out
@@ -75,7 +76,7 @@ def test_one_site_of_each_kind(kind):
     w = tool.way_out(r)
     text = cli._way({"way_out": w})
     assert w["answer"].startswith(tool.WAYS[kind]) and text.startswith(w["answer"]) and "nan" not in text.lower() and "None" not in text
-    assert (w["first_met"] is None) == (kind in ("dry", "dry patch", "no answer"))
+    assert (w["first_met"] is None) == (kind in ("dry", "dry patch", "border", "no answer"))
     ten = lambda v: f"{max(10, int(v / 10 + 0.5) * 10):,} m"  # noqa: E731
     if kind == "crosses zone 3":
         assert f"about {ten(r.zones_m)} or more of road in Flood Zones 2 and 3, of which {ten(r.zone3_m)} or more in Zone 3" in text
@@ -111,8 +112,30 @@ def test_a_village_ringed_by_the_flood_zone_is_not_plainly_dry():
     assert ways and all(tool.WAYS["dry patch"] in w["answer"] and w["dry_patch_km"] < 11 and w["road_in_flood_zones_beyond_the_patch_m"] > 0 for w in ways)
 
 
+def test_a_way_over_the_border_is_not_known():
+    """Berwick, where the roads north lead into Scotland, and Knighton, on the border with Wales. In England alone Berwick looked like a patch and Knighton closed in."""
+    berwick = tool.search("55.769, -2.005", 1)
+    ways = [s["way_out"] for s in berwick["candidates"] + berwick["same_level_compare_by_hand"] + berwick["ruled_out"] if any(x in s["address"] for x in ("9-13 West Street", "77 Marygate", "Walkergate", "Wallace Green"))]
+    assert len(ways) == 4 and all(w["answer"].startswith("not known, a way out may go through Wales or Scotland") for w in ways)
+    assert all(w["dry_patch_km"] is None and w["road_in_flood_zones_2_and_3_m"] is None and w["first_met"] is None for w in ways)
+    d = tables.sites()
+    assert (d.way_out[d.address.str.contains("Mill Green, Knighton", na=False)] == "border").all()
+    assert set(d.council[d.way_out == "border"]) <= {"Northumberland County Council", "Shropshire Council", "Herefordshire Council"}
+
+
+def test_a_place_further_down_the_road_is_not_at_the_site():
+    d = tables.sites()
+    q = d[(d.dry_road_km == 0) & d.meets_lat.notna()]
+    away = 111_200 * np.hypot(q.lat - q.meets_lat, (q.lon - q.meets_lon) * np.cos(np.radians(q.lat)))
+    radius = np.sqrt(q.hectares.fillna(d.hectares.median()).clip(0.05, 60) * 10_000 / np.pi)
+    assert (away - radius).max() < 200  # a road within 100 m of the site's circle, and under 100 m of dry road
+    for r in q.itertuples():
+        text = cli._way({"way_out": tool.way_out(r)})
+        assert "at the site itself" not in text and text.endswith(", with less than 100 m of dry road before it")
+
+
 def test_the_rules_go_with_every_answer():
-    assert all(x in tool.WAY_NOTE for x in ("10 km or more of dry road", "our own choice", "does not look at the ground between", "defences ignored", "outside Flood Zones 2 and 3"))
+    assert all(x in tool.WAY_NOTE for x in ("Roads in Wales and Scotland are not checked","10 km or more of dry road", "our own choice", "does not look at the ground between", "defences ignored", "outside Flood Zones 2 and 3"))
     assert tool.WAY_NOTE in tool.row_note()
 
 

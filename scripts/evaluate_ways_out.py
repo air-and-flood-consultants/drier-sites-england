@@ -109,7 +109,7 @@ def main():
     q = d[(lv == 0) & d.way_out.isin(NO_WAY)]
     place = q.groupby(["meets_lat", "meets_lon"]).size()
     res["low_risk_without_a_dry_way"] = {"sites": len(q), "places_first_met": len(place), "sites_that_share_a_place": int(place[place > 1].sum()), "most_at_one_place": int(place.max()),
-                                         "up_to_20_m": int((q.zones_m <= 20).sum()), "up_to_50_m": int((q.zones_m <= 50).sum()), "water_at_the_site_itself": int((q.dry_road_km == 0).sum()), "island_of_3_km_or_more": int((q.dry_road_km >= 3).sum()), "median_island_km": round(float(q.dry_road_km.median()), 1)}
+                                         "up_to_20_m": int((q.zones_m <= 20).sum()), "up_to_50_m": int((q.zones_m <= 50).sum()), "less_than_100_m_of_dry_road_first": int((q.dry_road_km == 0).sum()), "island_of_3_km_or_more": int((q.dry_road_km >= 3).sum()), "median_island_km": round(float(q.dry_road_km.median()), 1)}
     print(res["low_risk_without_a_dry_way"], place.sort_values(ascending=False).head(8), flush=True)
     patch, dry = d[d.way_out == "dry patch"], d[d.way_out.isin(DRY)]
     f = lambda p: {"sites": len(p), "further_only_through_a_flood_zone": int((p.beyond_m > 0).sum()), "further_depends_on_a_crossing": int(((p.beyond_m == 0) & (p.beyond_crossing_m > 0)).sum()), "up_to_30_km": int((p.dry_road_km < 30).sum())}  # noqa: E731
@@ -117,31 +117,40 @@ def main():
     res["answered_dry_but_the_site_itself_in_a_zone"] = {"sites": len(dry), "more_than_a_tenth_in_zones_2_or_3": int((dry.zone3 + dry.zone2 > 0.1).sum()), **{f"zone_3_on_{k}": int(v.sum()) for k, v in (("more_than_half", dry.zone3 > 0.5), ("90_percent_or_more", dry.zone3 >= 0.9))}}
     print(res["dry_patches"], res["answered_dry_but_the_site_itself_in_a_zone"], flush=True)
     # other sizes of the dry network, and a start from the nearest road only
-    nearest = w.nearest_only(r, d, start)
-    nets = [w.Network(r, w.river_kinds(r, z)) for z in ((1,), (1, 2))]
-    plain = d.way_out.replace("dry patch", "dry").to_numpy()
-    told = lambda a: pd.Series(a).value_counts().to_dict() | {"answers_that_change": int((a != plain).sum()), "low_risk_without_a_dry_way": int(np.isin(a[lv == 0], NO_WAY).sum()), "low_risk_not_known": int((a[lv == 0] == "bridge").sum())}  # noqa: E731
-    res["other_sizes_of_dry_network"], sizes = {}, {}
-    for km in (3, 30, 100):
-        sizes[km], both = [w.best(n.at(km), start) for n in nets]
-        res["other_sizes_of_dry_network"][f"{km} km"] = told(w.answer(sizes[km], both))
-        print(km, res["other_sizes_of_dry_network"][f"{km} km"], flush=True)
-    res["start_from_the_nearest_road_only"] = told(w.answer(*[w.best(n, nearest) for n in nets]))
-    print("nearest", res["start_from_the_nearest_road_only"], flush=True)
-    del nets
-    surface = w.best(w.Network(r, w.surface_kinds(r)), start).flooded
+    # each on roads in England alone, then with the roads in Wales and Scotland as if they were dry: where the two differ, it is not known
+    nearest, got = w.nearest_only(r, d, start), []
+    for over in (False, True):
+        r = w.with_abroad(r, raw) if over else r
+        nets = [w.Network(r, w.river_kinds(r, z)) for z in ((1,), (1, 2))]
+        got.append({km: [w.best(n.at(km) if km != w.OUT_KM else n, start) for n in nets] for km in (w.OUT_KM, 3, 30, 100)} | {"nearest": [w.best(n, nearest) for n in nets]})
+        del nets
+        got[-1]["surface"] = w.best(w.Network(r, w.surface_kinds(r)), start).flooded
+        print("solved", "with the roads over the border" if over else "on roads in England", flush=True)
+    settled = {k: w.settle(*[w.answer(*g[k]) for g in got]) for k in got[0] if k != "surface"}
+    plain, sizes = settled[w.OUT_KM], {k: got[1][k][0] for k in (3, 30, 100)}
+    in_words = d.way_out.replace("dry patch", "dry").to_numpy()
+    if ((plain != in_words) & (in_words != "border")).any():
+        raise SystemExit("data/ways_out.csv.gz is not from these roads and maps. Run scripts/ways_out.py again.")
+    told = lambda a: pd.Series(a).value_counts().to_dict() | {"answers_that_change": int((a != plain).sum()), "low_risk_without_a_dry_way": int(np.isin(a[lv == 0], NO_WAY).sum()), "low_risk_not_known": int((a[lv == 0] == "bridge").sum()), "low_risk_not_known_at_the_border": int((a[lv == 0] == "border").sum())}  # noqa: E731
+    res["other_sizes_of_dry_network"] = {f"{km} km": told(settled[km]) for km in (3, 30, 100)}
+    res["start_from_the_nearest_road_only"] = told(settled["nearest"])
+    print(res["other_sizes_of_dry_network"], "nearest", res["start_from_the_nearest_road_only"], flush=True)
+    surface = got[1]["surface"].mask((got[0]["surface"] > 0) & (got[1]["surface"] == 0))
     t = pd.read_csv(raw / "cut_off.csv")
     res["test"] = json.loads((raw / "cut_off_about.json").read_text())
     folder = raw / "flood"
     for kind, m, own, classes, name in (("rivers", d.zone3_m, d.zone3 > 0.1, (1,), "zone"), ("surface", surface, d.surface_high + d.surface_medium > 0.1, (1, 2), "surface")):
         x = t[t.kind == kind]
-        x = x.assign(cut=x.flooded_m > 0, soft=(x.flooded_m == 0) & (x.crossing_m > 0), cut_dry=(x.flooded_m > 0) & ~x.site_inside, far=x.flooded_m >= 50)
-        g = x.groupby("entity")[["cut", "soft", "cut_dry", "far"]].any().reindex(d.entity).reset_index(drop=True)
+        cut = (x.flooded_m > 0) & ~x.border  # with a way over the border nobody can say from these records
+        x = x.assign(cut=cut, soft=x.border | ((x.flooded_m == 0) & (x.crossing_m > 0)), cut_dry=cut & ~x.site_inside, far=cut & (x.flooded_m >= 50))
+        g = x.groupby("entity")[["cut", "soft", "cut_dry", "far", "border"]].any().reindex(d.entity).reset_index(drop=True)
         near = g.cut.notna().to_numpy()
         g = g.eq(True)
         seen = near & m.notna().to_numpy() & (g.cut | ~g.soft).to_numpy()
         share = ground(d[seen], folder, classes, name).reindex(d.index)
-        out = {"sites_near": int(near.sum()), "left_out_no_route_answer": int((near & m.isna().to_numpy()).sum()), "left_out_only_at_a_crossing": int((near & m.notna().to_numpy() & (~g.cut & g.soft).to_numpy()).sum()),
+        only = near & m.notna().to_numpy() & (~g.cut & g.soft).to_numpy()
+        out = {"sites_near": int(near.sum()), "left_out_no_route_answer": int((near & m.isna().to_numpy()).sum()), "of_which_not_known_at_the_border": int((near & m.isna().to_numpy() & (d.way_out == "border").to_numpy()).sum()),
+               "left_out_only_at_a_crossing": int((only & ~g.border).sum()), "left_out_the_flood_leaves_a_way_over_the_border": int((only & g.border).sum()),
                "all": test(d, m, own, share, g.cut, seen), "site_itself_outside_the_flood": test(d, m, own, share, g.cut_dry, seen & (g.cut_dry | ~g.cut).to_numpy()), "cut_by_50_m_or_more": test(d, m, own, share, g.far, seen)}
         if kind == "rivers":
             out["with_zone_2_marked_with_its_own_answers"] = test(d, d.zones_m, d.zone3 + d.zone2 > 0.1, ground(d[seen], folder, (1, 2)).reindex(d.index), g.cut, seen)
@@ -155,7 +164,7 @@ def main():
         res["test"][kind] = out
     # Zone 2 once more, on the recorded floods that did not go into it
     g = t[t.kind == "rivers, not in Flood Zone 2"]
-    g = g.assign(cut=g.flooded_m > 0, soft=(g.flooded_m == 0) & (g.crossing_m > 0)).groupby("entity")[["cut", "soft"]].any().reindex(d.entity).reset_index(drop=True)
+    g = g.assign(cut=(g.flooded_m > 0) & ~g.border, soft=g.border | ((g.flooded_m == 0) & (g.crossing_m > 0))).groupby("entity")[["cut", "soft"]].any().reindex(d.entity).reset_index(drop=True)
     seen = (g.cut.notna() & d.zones_m.notna() & (g.cut.eq(True) | ~g.soft.eq(True))).to_numpy()
     res["test"]["floods_not_in_zone_2"] = {
         "zone_3_only": test(d, d.zone3_m, d.zone3 > 0.1, ground(d[seen], folder).reindex(d.index), g.cut.eq(True), seen),

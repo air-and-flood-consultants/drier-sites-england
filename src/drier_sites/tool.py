@@ -36,12 +36,13 @@ WAYS = {
     "crosses zone 2": "no dry way out mapped, crosses Flood Zone 2",
     "crosses zone 3": "no dry way out mapped, crosses Flood Zone 3",
     "bridge": "not known, depends on a bridge or river crossing",
+    "border": "not known, a way out may go through Wales or Scotland, where these flood maps stop",
     "no answer": "no answer, no mapped road at the site or none that leads to the main roads",
 }
 WAY_NOTE = (
     "Way out: on foot, along roads in OS Open Roads, for flooding from rivers and the sea only, defences ignored. Dry means outside Flood Zones 2 and 3. Out means that 10 km or more of dry road hang together: "
     "that size is our own choice, and with a larger one more sites have no dry way out. It starts from the best mapped road at the site, or the nearest within 100 m, and does not look at the ground between the site and that road. "
-    "Metres are the least that any way has to cross. It does not change the site's risk level. Whether a bridge or a raised road stands above the water is not known. It does not show safe access for a planning application: that needs flood depths, speeds and a professional."
+    "Metres are the least that any way has to cross. It does not change the site's risk level. Whether a bridge or a raised road stands above the water is not known. Roads in Wales and Scotland are not checked, because these flood maps stop at the border: where they could make the answer better, it is given as not known. It does not show safe access for a planning application: that needs flood depths, speeds and a professional."
 )
 
 

@@ -131,6 +131,39 @@ def read_roads(raw: Path, only=None) -> dict:
     return r
 
 
+def roads_abroad(raw: Path) -> dict:
+    """The roads on foot in Wales and Scotland, in the 100 km squares that also reach England, each as one step. No flood map of them is held."""
+    f = raw / "roads_abroad.npz"
+    if not f.exists():
+        far, found = abroad(raw), []
+        shapely.prepare(far)
+        for tile in tiles(raw):
+            i, j = "ABCDEFGHJKLMNOPQRSTUVWXYZ".index(tile[1]), "STNO".index(tile[0])
+            x0, y0 = j % 2 * 500_000 + i % 5 * 100_000, (j > 1) * 500_000 + (4 - i // 5) * 100_000
+            if not far.intersects(shapely.box(x0, y0, x0 + 100_000, y0 + 100_000)):
+                continue
+            d = gpd.read_file(f"/vsizip/{raw / 'open_roads.zip'}/data/{tile}_RoadLink.shp", columns=["identifier", "class", "formOfWay", "startNode", "endNode"])
+            d = d[(d["class"] != "Motorway") & (d["formOfWay"] != "Guided Busway")]
+            mid = shapely.line_interpolate_point(shapely.force_2d(d.geometry.values), 0.5, normalized=True)
+            d = pd.DataFrame(d.drop(columns="geometry")).assign(x=shapely.get_x(mid), y=shapely.get_y(mid), metres=shapely.length(d.geometry.values))
+            found.append(d[shapely.contains_xy(far, d.x, d.y)])
+            print(f"  {tile}: {len(found[-1]):,} links in Wales or Scotland", flush=True)
+        d = pd.concat(found).drop_duplicates("identifier")
+        a, b = [pd.util.hash_array(d[c].to_numpy(object)) >> np.uint64(1) for c in ("startNode", "endNode")]
+        np.savez_compressed(f, x=d.x.to_numpy("f4"), y=d.y.to_numpy("f4"), a=a, b=b, step=d.metres.to_numpy("f4"))
+    z = np.load(f)
+    return {k: z[k] for k in z.files}
+
+
+def with_abroad(r: dict, raw: Path) -> dict:
+    """The same steps with the roads in Wales and Scotland after them, counted as dry: the kindest case. An answer that this makes better is not known."""
+    o = roads_abroad(raw)
+    n = len(o["x"])
+    zero = np.zeros(n, np.uint8)
+    more = o | {"link": np.arange(n, dtype="i4") + len(r["a"]), "crossing": zero.astype(bool), "zone": zero, "surface": zero}
+    return r | {k: np.concatenate([r[k], more[k]]) for k in (*FIELDS, "a", "b", "step")}  # no labels: a way never meets water there
+
+
 def part(r: dict, keep) -> dict:
     """Only some of the steps. The links keep their numbers."""
     return r | {k: r[k][keep] for k in FIELDS}
@@ -198,16 +231,14 @@ class Network:
         return np.where(self.main[p], 0, np.minimum(left, right)), (right < left).astype(int)
 
     def walk(self, i: int, end: int) -> tuple[np.ndarray, int]:
-        """Metres of dry, unknown and flooded road on the best way out from step i, and the step where it first meets flooded road (or a crossing), or -1."""
-        metres, meet, soft = np.zeros(3), -1, -1
+        """Metres of dry, unknown and flooded road on the best way out from step i, and the step where it first meets either of the last two, or -1."""
+        metres, meet = np.zeros(3), -1
         p = self.piece[i]
         if self.main[p]:
             return metres, -1
         metres[self.k[p]] += self.step[p] * ((self.last[p] - i if end else i - self.first[p]) + 0.5)
-        if self.k[p] == WET:
+        if self.k[p] != DRY:
             meet = i
-        elif self.k[p] == UNKNOWN:
-            soft = i
         at = self.b[p] if end else self.a[p]
         while at != 0:
             at, to = int(at), int(self.before[at])
@@ -215,14 +246,10 @@ class Network:
                 return np.full(3, np.nan), -1
             q = self.edge[np.searchsorted(self.code, min(at, to) * self.n + max(at, to))]
             metres[self.k[q]] += self.length[q]
-            if self.k[q] != DRY:
-                s = self.first[q] if self.a[q] == at else self.last[q]
-                if self.k[q] == WET and meet < 0:
-                    meet = s
-                if self.k[q] == UNKNOWN and soft < 0:
-                    soft = s
+            if self.k[q] != DRY and meet < 0:
+                meet = self.first[q] if self.a[q] == at else self.last[q]
             at = to
-        return metres, int(meet if meet >= 0 else soft)
+        return metres, int(meet)
 
 
 def starts(r: dict, d: pd.DataFrame):
@@ -282,6 +309,11 @@ def answer(z3: pd.DataFrame, z23: pd.DataFrame, far: pd.DataFrame | None = None)
     return way
 
 
+def settle(home: np.ndarray, both: np.ndarray) -> np.ndarray:
+    """``home``: the answers on roads in England alone. ``both``: with the roads in Wales and Scotland as if they were dry. More roads can only make an answer better, and where they do, it is not known."""
+    return np.where(home == both, home, "border").astype(object)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--raw", type=Path, required=True)
@@ -295,13 +327,28 @@ def main():
     d = pd.read_csv(ROOT / "data/sites.csv.gz", usecols=["entity", "e", "n", "hectares"])
     r = read_roads(raw)
     print(f"{len(r['x']):,} steps of road", flush=True)
-    start, gap = starts(r, d)
+    start, gap = starts(r, d)  # always from a road in England
     print("starts found", flush=True)
-    z3 = best(Network(r, river_kinds(r, (1,))), start)
-    print("zone 3 done", flush=True)
-    net = Network(r, river_kinds(r))
-    z23, far = best(net, start), best(net.at(PATCH_KM), start)
-    way = answer(z3, z23, far)
+
+    def solve(r):
+        z3 = best(Network(r, river_kinds(r, (1,))), start)
+        net = Network(r, river_kinds(r))
+        z23, far = best(net, start), best(net.at(PATCH_KM), start)
+        way = answer(z3, z23, far)
+        return way, z3, z23, far, np.array([net.around[net.piece[s]].max() if w == "dry patch" else np.nan for s, w in zip(start, way)])
+
+    home, _, in_england, _, around = solve(r)
+    print("roads in England done", flush=True)
+    r = with_abroad(r, raw)
+    both, z3, z23, far, _ = solve(r)
+    way = settle(home, both)
+    known = way != "border"
+    print("answers that Wales or Scotland would change:", pd.Series(home[~known] + " to " + both[~known]).value_counts().to_dict(), flush=True)
+    fewer = known & (in_england.flooded - z23.flooded > 0.5).to_numpy()
+    print("same answer, fewer metres over the border:", int(fewer.sum()), pd.Series(way[fewer]).value_counts().to_dict(), flush=True)
+    # metres are those with the roads over the border counted as dry, so they are the least that any way has to cross
+    for x in (z3, z23, far):
+        x.loc[~known] = np.nan
     # place, crossings and dry road before the water are for both zones together: a road in Zone 2 is not dry
     out = pd.DataFrame({"entity": d.entity, "way_out": way, "zone3_m": z3.flooded, "zones_m": z23.flooded, "crossing_m": z23.unknown, "zone3_crossing_m": z3.unknown, "road_gap_m": gap})
     at = z23.meets.fillna(-1).astype(int).to_numpy()
@@ -309,11 +356,10 @@ def main():
     ok = at >= 0
     out["meets_lat"], out["meets_lon"] = np.where(ok, np.round(lat, 5), np.nan), np.where(ok, np.round(lon, 5), np.nan)
     patch = way == "dry patch"
-    around = np.array([net.around[net.piece[s]].max() if p else np.nan for s, p in zip(start, patch)])
-    # how much dry road there is before the water, or in the patch. Rounded down, so that a patch of 99.96 km does not read as 100
-    out["dry_road_km"] = np.floor(np.where(ok, z23.around, around) / 100) / 10
+    # how much dry road in England there is before the water, or in the patch. Rounded down, so that a patch of 99.96 km does not read as 100
+    out["dry_road_km"] = np.floor(np.where(ok, in_england.around, np.where(patch, around, np.nan)) / 100) / 10
     out["beyond_m"], out["beyond_crossing_m"] = far.flooded.where(patch), far.unknown.where(patch)
-    out["meets_road"] = np.where(ok, r["label"][r["link"][at]], "")
+    out["meets_road"] = [r["label"][r["link"][i]] if i >= 0 else "" for i in at]
     for c in ("zone3_m", "zones_m", "crossing_m", "zone3_crossing_m", "road_gap_m", "beyond_m", "beyond_crossing_m"):
         out[c] = out[c].round().astype("Int64")
     out.to_csv(ROOT / "data/ways_out.csv.gz", index=False, compression={"method": "gzip", "mtime": 0})  # the same file every time

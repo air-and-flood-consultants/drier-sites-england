@@ -108,6 +108,8 @@ def main():
     d = pd.read_csv(w.ROOT / "data/sites.csv.gz", usecols=["entity", "e", "n", "hectares"])
     r = w.read_roads(raw, a.only)
     start, _ = w.starts(r, d)
+    home = len(r["a"])  # links from this number on are in Wales or Scotland, where floods are not in these records
+    r = w.with_abroad(r, raw)
     size = np.bincount(r["link"], minlength=len(r["a"]))
     first = np.cumsum(size) - size
     links, steps = Cells(r["x"][first], r["y"][first]), Cells(r["x"], r["y"])
@@ -126,27 +128,35 @@ def main():
                                       for a in range(-AROUND, AROUND + 1, CELL) for b in range(-AROUND, AROUND + 1, CELL)]))
         ln = np.sort(links.take(k))
         ln = np.unique(np.concatenate([ln, r["link"][np.concatenate([start[s] for s in site]).astype(int)]]))
-        st = np.repeat(first[ln], size[ln]) + np.arange(size[ln].sum()) - np.repeat(np.cumsum(size[ln]) - size[ln], size[ln])
-        wet = np.zeros(len(st), bool)
-        for shp in by[f].geometry.values:
-            p = steps.box(*shp.bounds)
-            if len(p):
-                shapely.prepare(shp)
-                p = np.sort(p[shapely.contains_xy(shp, r["x"][p], r["y"][p])])
-                at = np.searchsorted(st, p)
-                ok = at < len(st)
-                wet[at[ok][st[at[ok]] == p[ok]]] = True
-        q = w.part(r, st)
-        b = w.best(w.Network(q, np.where(wet, np.where(q["crossing"], w.UNKNOWN, w.WET), w.DRY).astype(np.uint8)), [np.searchsorted(st, start[s]) for s in site])
+
+        def solve(ln):
+            st = np.repeat(first[ln], size[ln]) + np.arange(size[ln].sum()) - np.repeat(np.cumsum(size[ln]) - size[ln], size[ln])
+            wet = np.zeros(len(st), bool)
+            for shp in by[f].geometry.values:
+                p = steps.box(*shp.bounds)
+                p = p[r["link"][p] < home]
+                if len(p):
+                    shapely.prepare(shp)
+                    p = np.sort(p[shapely.contains_xy(shp, r["x"][p], r["y"][p])])
+                    at = np.searchsorted(st, p)
+                    ok = at < len(st)
+                    wet[at[ok][st[at[ok]] == p[ok]]] = True
+            q = w.part(r, st)
+            return w.best(w.Network(q, np.where(wet, np.where(q["crossing"], w.UNKNOWN, w.WET), w.DRY).astype(np.uint8)), [np.searchsorted(st, start[s]) for s in site])
+
+        b = solve(ln[ln < home])
+        # a way out over the border: nobody can say from these records if the site was cut off
+        over = solve(ln) if ln[-1] >= home else b
+        border = (b.flooded > 0) & (over.flooded == 0)
         first_day = str(by[f].start_date.min())[:10]
-        rows.append(pd.DataFrame({"entity": d.entity.to_numpy()[site], "flood": f, "kind": by[f].kind.iloc[0], "start": first_day, "flooded_m": b.flooded.round(), "crossing_m": b.unknown.round(), "site_inside": [(f, s) in inside for s in site]}))
+        rows.append(pd.DataFrame({"entity": d.entity.to_numpy()[site], "flood": f, "kind": by[f].kind.iloc[0], "start": first_day, "flooded_m": b.flooded.round(), "crossing_m": b.unknown.round(), "border": border.to_numpy(), "site_inside": [(f, s) in inside for s in site]}))
         if c % 400 == 0:
             print(f"  {c} floods done", flush=True)
     out = pd.concat(rows)
     if not a.only:
         out.to_csv(raw / "cut_off.csv", index=False)
         (raw / "cut_off_about.json").write_text(json.dumps(about))
-    print(out.groupby("kind").agg(pairs=("entity", "size"), sites=("entity", "nunique"), cut=("flooded_m", lambda v: (v > 0).sum()), none=("flooded_m", lambda v: v.isna().sum())).to_string())
+    print(out.groupby("kind").agg(pairs=("entity", "size"), sites=("entity", "nunique"), cut=("flooded_m", lambda v: (v > 0).sum()), none=("flooded_m", lambda v: v.isna().sum()), border=("border", "sum")).to_string())
 
 
 if __name__ == "__main__":

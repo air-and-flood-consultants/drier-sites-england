@@ -42,7 +42,7 @@ def _way(s):
         return t
     m = _metres(w["road_in_flood_zones_2_and_3_m"], w["road_in_flood_zone_3_m"], w["not_known_at_river_crossings_m"])
     dry = w["dry_road_before_that_km"]
-    return f"{t}{f' ({m})' if m else ''}, first met at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "") + (f", after an area with {dry} km of dry road" if dry else ", at the site itself")
+    return f"{t}{f' ({m})' if m else ''}, first met at {at['lat']}, {at['lon']}" + (f" ({at['road']})" if at["road"] else "") + (f", after an area with {dry} km of dry road" if dry else ", with less than 100 m of dry road before it")
 
 
 def _write(path, rows, note=None):

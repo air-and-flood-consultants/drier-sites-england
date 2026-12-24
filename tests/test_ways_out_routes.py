@@ -74,6 +74,35 @@ def test_a_patch_is_told_apart():
     assert w.best(net, [np.array([50])]).equals(near)  # another size leaves the first as it was
 
 
+def test_the_place_is_the_first_zone_or_crossing_on_the_way():
+    """A site on a river crossing, with dry road and then flooded road after it: the way meets a zone at the crossing, not further on."""
+    net, at = network([BIG, (2, 3, [W] * 3), (3, 4, [D] * 30), (4, 5, [U] * 4), (5, 6, [D] * 6)])
+    on_it, before_it = leave(net, at[3] + 1), leave(net, at[4] + 2)
+    assert on_it.meets == at[3] + 1 and on_it.around == 0 and on_it.flooded == 30
+    assert before_it.meets == at[3] + 3 and before_it.around == 60 and before_it.unknown == 40
+
+
+def test_a_way_over_the_border_is_not_known(tmp_path):
+    """A dry island in England whose only dry way on is a road in Scotland: neither closed in nor dry."""
+    n = np.array([200, 7, 20])
+    m = int(n.sum())
+    r = {"a": np.array([1, 2, 3], np.uint64), "b": np.array([2, 3, 4], np.uint64), "step": np.full(3, 10.0), "link": np.repeat(np.arange(3), n).astype("i4"), "x": np.zeros(m, "f4"), "y": np.zeros(m, "f4"),
+         "crossing": np.zeros(m, bool), "zone": np.repeat(np.array([0, 1, 0], np.uint8), n), "surface": np.zeros(m, np.uint8)}
+    start = [np.array([210]), np.array([50])]
+
+    def both_answers(ends):
+        np.savez(tmp_path / "roads_abroad.npz", x=np.zeros(1, "f4"), y=np.zeros(1, "f4"), a=np.array([ends[0]], np.uint64), b=np.array([ends[1]], np.uint64), step=np.array([5000], "f4"))
+        got = []
+        for q in (r, w.with_abroad(r, tmp_path)):
+            z3 = w.best(w.Network(q, w.river_kinds(q, (1,)), 1), start)
+            got.append(w.answer(z3, z3))
+        return got
+
+    home, both = both_answers((4, 9))
+    assert home.tolist() == ["crosses zone 3", "dry"] and w.settle(home, both).tolist() == ["border", "dry"]
+    assert w.settle(*both_answers((7, 8))).tolist() == ["crosses zone 3", "dry"]  # a road that does not join changes nothing
+
+
 def test_words():
     import pandas as pd
     f = lambda flooded, unknown: pd.DataFrame({"flooded": flooded, "unknown": unknown})  # noqa: E731
